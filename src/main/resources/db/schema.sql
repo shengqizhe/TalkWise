@@ -339,6 +339,32 @@ CREATE TABLE IF NOT EXISTS `pending_action` (
     CONSTRAINT `fk_pending_action_user_id` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='待确认动作表';
 
+-- Agent任务表
+CREATE TABLE IF NOT EXISTS `agent_task` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '任务ID',
+    `user_id` BIGINT NOT NULL COMMENT '发起用户ID',
+    `type` VARCHAR(50) NOT NULL COMMENT '任务类型',
+    `idempotency_key` VARCHAR(100) DEFAULT NULL COMMENT '幂等键',
+    `name` VARCHAR(200) NOT NULL COMMENT '任务名称',
+    `params` JSON DEFAULT NULL COMMENT '任务参数',
+    `priority` INT NOT NULL DEFAULT 0 COMMENT '优先级',
+    `retry_count` INT NOT NULL DEFAULT 0 COMMENT '已重试次数',
+    `max_retries` INT NOT NULL DEFAULT 2 COMMENT '最大重试次数',
+    `next_retry_time` DATETIME DEFAULT NULL COMMENT '下次重试时间',
+    `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT '状态(PENDING/RUNNING/SUCCESS/FAILED)',
+    `progress` INT NOT NULL DEFAULT 0 COMMENT '进度(0-100)',
+    `progress_note` VARCHAR(500) DEFAULT NULL COMMENT '进度说明',
+    `result` TEXT DEFAULT NULL COMMENT '结果',
+    `fail_reason` TEXT DEFAULT NULL COMMENT '失败原因',
+    `created_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `started_time` DATETIME DEFAULT NULL COMMENT '开始时间',
+    `finished_time` DATETIME DEFAULT NULL COMMENT '完成时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_agent_task_idempotency` (`idempotency_key`),
+    KEY `idx_agent_task_user_status` (`user_id`, `status`, `created_time`),
+    CONSTRAINT `fk_agent_task_user_id` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Agent任务表';
+
 -- ============================================================
 -- 已有库升级语句（新装环境无需执行，建表语句已包含）
 -- ============================================================
@@ -354,10 +380,5 @@ CREATE TABLE IF NOT EXISTS `pending_action` (
 -- 2026-09-13：讲座时长与教室冲突查询（已有库请按需执行）
 -- ALTER TABLE `lecture` ADD COLUMN `duration_minutes` INT NOT NULL DEFAULT 120 COMMENT '讲座时长(分钟)' AFTER `lecture_time`;
 -- ALTER TABLE `lecture` ADD INDEX `idx_lecture_location_time` (`location_id`, `lecture_time`);
--- 2026-09-13：通用主动任务幂等与重试（已有库请按需执行）
--- ALTER TABLE `agent_task` ADD COLUMN `idempotency_key` VARCHAR(100) DEFAULT NULL COMMENT '幂等键' AFTER `type`;
--- ALTER TABLE `agent_task` ADD COLUMN `retry_count` INT NOT NULL DEFAULT 0 COMMENT '已重试次数' AFTER `priority`;
--- ALTER TABLE `agent_task` ADD COLUMN `max_retries` INT NOT NULL DEFAULT 2 COMMENT '最大重试次数' AFTER `retry_count`;
--- ALTER TABLE `agent_task` ADD COLUMN `next_retry_time` DATETIME DEFAULT NULL COMMENT '下次重试时间' AFTER `max_retries`;
--- ALTER TABLE `agent_task` ADD UNIQUE KEY `uk_agent_task_idempotency` (`idempotency_key`);
+-- 2026-09-13：通用主动任务幂等与重试（agent_task 建表语句已包含这些字段，无需单独执行）
 -- ALTER TABLE `pending_action` ADD COLUMN `target_id` BIGINT DEFAULT NULL COMMENT '目标讲座ID(非创建动作)' AFTER `result_id`;

@@ -20,7 +20,7 @@ import java.util.Set;
 /**
  * 评价分析服务（多批 Map-Reduce，可被同步工具与异步任务共用）：
  * 预处理（去重/短评过滤）→ 按 token 预算分批（bin packing）→ Map 提炼结构化产物 → Reduce 合并（支持两级）。
- * 参数来自 agent.analysis.* 配置（标定值）；通过 ProgressListener 支持进度上报（异步任务用）。
+ * 参数来自 agent.analysis.* 配置（标定值）；ProgressListener 为预留接口，当前对话内同步调用传 null。
  */
 @Slf4j
 @Service

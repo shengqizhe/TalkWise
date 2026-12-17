@@ -28,7 +28,7 @@
 | 框架 | Java 17 + Spring Boot 3.1.5（现有）+ LangChain4j | 不升级 Spring Boot；`@Tool` + `AiServices` 提供工具注册与 function calling |
 | 模型 | 通义千问 qwen-turbo（现有 DashScope 兼容接口） | 支持 function calling；API key 从代码迁到 `application.yml`（当前硬编码 `AiAssistantServiceImpl.java:42`） |
 | 流式 | SSE（SseEmitter） | 事件流：token / tool_call / tool_result / done |
-| 实时推送 | 复用现有 WebSocket | 主动任务结果（报表、提醒）推送 |
+| 实时推送 | 复用现有 WebSocket | 系统通知推送（原「主动任务结果推送」随任务中心下线已移除） |
 
 ## 4. Agent 模块结构（新增包）
 
@@ -49,9 +49,6 @@ com.example.lecture.agent/
 ├── flow/
 │   ├── ConfirmationManager.java  # 确认审批流状态机
 │   └── PendingAction.java
-├── task/                         # 主动任务（报表生成等，L4，可选阶段）
-│   ├── AgentTaskService.java
-│   └── ReportTaskRunner.java
 ├── memory/
 │   └── ChatMemoryStore.java      # 会话历史持久化（替代前端拼 context）
 ├── web/
@@ -178,22 +175,21 @@ public String registerLecture(Long lectureId) { ... }
 学生："报《大模型实践》" → registerLecture → 引擎直接执行 → 如实回执"已报名成功"
 ```
 
-## 9. 数据设计（新增 5 张表，不动现有表）
+## 9. 数据设计（新增 3 张表，不动现有表）
 
 | 表 | 用途 |
 |----|------|
 | `agent_session` | 会话（id, user_id, title, created_at, updated_at） |
 | `agent_message` | 消息（id, session_id, role, content, tool_calls JSON） |
-| `pending_action` | ~~已废弃~~（设计变更为写操作直接执行，不再需要待确认动作表） |
+| `pending_action` | 写操作草稿（创建/修改/取消/发布确认，2026-12-17 设计中实现为草稿确认流） |
 | `agent_trace` | 执行日志（id, session_id, turn_no, request/response/tool_calls JSON, latency_ms, tokens, status） |
-| `agent_task` | 主动任务（id, type, params JSON, status, result JSON, 时间戳） |
+
+> 注：原规划的 `agent_task` 主动任务表已随管理员端「任务中心」下线删除（2026-12-17），评价分析改为对话内同步执行。
 
 ## 10. 接口设计
 
 - `POST /api/agent/chat` → SSE 流，事件：`token` / `tool_call` / `tool_result` / `done`
 - `GET /api/agent/sessions`、`GET /api/agent/traces/{sessionId}`
-- `POST /api/agent/tasks`（报表任务，可选阶段）
-- `WS /ws/agent`：主动任务结果推送
 
 旧接口 `/api/ai/*` 改造完成后下线或兼容转发。
 
@@ -210,11 +206,11 @@ public String registerLecture(Long lectureId) { ... }
 | A | 后端最小闭环：对话引擎 + 工具注册表 + 4 个工具（searchLectures / getMyRegistrations / registerLecture / cancelRegistration，写操作直接执行）+ 审计日志 + API key 迁配置 | ✅ 已完成 |
 | B | 前端接入：悬浮球切 `/api/agent/chat`、工具调用轨迹展示、管理员控制台 AI 入口 | ✅ 已完成 |
 | 加固 | 同用户会话串行化（ReentrantLock + 30s 等待上限，防并发请求交错污染会话历史） | ✅ 已完成 |
-| C | Agent 能力扩展：统计问答、讲座文案生成、评价分析（当前为分批 Map-Reduce，并支持大数据量异步任务） | ✅ 已完成 |
+| C | Agent 能力扩展：统计问答、讲座文案生成、评价分析（分批 Map-Reduce，对话内同步返回报告；原大数据量异步任务分支已随任务中心下线移除） | ✅ 已完成 |
 | D | 容量规划：有效报名统计 × 三维语义定性（内容热度/讲师声望/校本契合度），规则边界裁剪与取整，只返回建议容量 | ✅ 已完成 |
 | E | 对话式讲座写操作：创建/修改/取消/发布四类草稿确认；删除旧 `/api/ai/*` 并统一到 `/api/agent/chat` | ✅ 已完成 |
 | F | 教室推荐（按时间冲突过滤 + 容量贴合排序）与容量估算明细 | ✅ 已完成 |
-| G | 通用主动任务：幂等键、优先级、DB 轮询调度、退避重试、卡死回收，含报表生成与提醒推送执行器 | ✅ 已完成 |
+| G | ~~通用主动任务：幂等键、优先级、DB 轮询调度、退避重试、卡死回收，含报表生成与提醒推送执行器~~ | ❌ 已移除（2026-12-17 随管理员端「任务中心」「数据报表」下线，`agent_task` 表与整个 `agent/task` 包删除，后续规划不再包含） |
 | H | 持久化与可观测（上线前必做）：agent_session / agent_message / agent_trace 落表；执行追踪查询接口 | 待办 |
 | I | 可选进阶：SSE 流式输出；RAG 知识库答疑；学校画像文档上传（PDF/Word/MD） | 可选 |
 

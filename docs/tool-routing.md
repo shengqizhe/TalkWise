@@ -57,13 +57,12 @@
 - 工具轨迹随响应返回前端展示（`🔧 查询讲座` 等标签）
 - 写操作统一走「草稿 → 明确确认 → 执行」：`prepareLectureCreation` / `prepareLectureUpdate` / `prepareLectureCancel` / `prepareLecturePublish` 只生成 `pending_action` 草稿，确认接口按动作类型分派并校验归属，条件状态更新防止重复执行。
 - 教室推荐 `recommendRoom` 为只读工具：先按时间区间排除冲突教室，再按容量贴合度排序，容量不足的教室也会列出并标注。
-- 主动任务按 `type` 经 `AgentTaskExecutorRegistry` 分派，已注册 `evaluation_analysis`、`report_generation`、`reminder_notification` 三类执行器。
 
 ## 5. 演进路径（工具规模决定复杂度）
 
 | 工具规模 | 方案 |
 |---|---|
-| < 15（当前 14 个） | 关键词规则粗分类 + 身份过滤（本实现） |
+| < 15（当前 13 个） | 关键词规则粗分类 + 身份过滤（本实现） |
 | 15 ~ 50 | 引入 embedding 检索召回 Top-K（工具卡片向量化，名称/标签/场景/排除条件均入索引），可混合 BM25 |
 | > 50 | 检索 + reranker；高召回偏置；按 Skill/工作流进一步缩小命名空间；高风险动作进入确定性规则或人工审批 |
 
@@ -99,6 +98,5 @@
 - 角色判定：`agent/AgentRoleHelper.java`
 - 写操作草稿与确认：`agent/tool/LectureCreationTools.java` + `service/impl/PendingActionServiceImpl.java`
 - 教室推荐：`agent/service/RoomRecommendationService.java`
-- 主动任务调度：`agent/task/AgentTaskScheduler.java`、`agent/task/AgentTaskExecutorRegistry.java`
 
-> 当前 14 个工具已接近关键词路由的适用上限（15 个），再新增工具时应同步评估是否切换到 embedding 召回 Top-K。
+> 当前 13 个工具接近关键词路由的适用上限（15 个），再新增工具时应同步评估是否切换到 embedding 召回 Top-K。
