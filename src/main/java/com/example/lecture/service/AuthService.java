@@ -10,14 +10,6 @@ public interface AuthService {
     String login(String username, String password);
 
     /**
-     * 用户注册
-     * @param username 用户名
-     * @param email 邮箱
-     * @param password 密码
-     */
-    void register(String username, String email, String password);
-
-    /**
      * 重置密码
      * @param email 邮箱
      * @param newPassword 新密码

@@ -11,11 +11,8 @@ import com.example.lecture.dto.UserQueryDTO;
 import com.example.lecture.entity.Department;
 import com.example.lecture.entity.Role;
 import com.example.lecture.entity.User;
-import com.example.lecture.entity.UserRole;
 import com.example.lecture.mapper.DepartmentMapper;
-import com.example.lecture.mapper.RoleMapper;
 import com.example.lecture.mapper.UserMapper;
-import com.example.lecture.mapper.UserRoleMapper;
 import com.example.lecture.service.RoleService;
 import com.example.lecture.service.UserService;
 import com.example.lecture.util.PasswordUtil;
@@ -32,12 +29,6 @@ import java.util.stream.Collectors;
  */
 @Service
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
-
-    @Autowired
-    private RoleMapper roleMapper;
-
-    @Autowired
-    private UserRoleMapper userRoleMapper;
 
     @Autowired
     private DepartmentMapper departmentMapper;
@@ -68,53 +59,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         return list(new LambdaQueryWrapper<User>()
                 .eq(User::getDepartmentId, departmentId)
                 .orderByAsc(User::getRealName));
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void register(User user) {
-        // 检查用户名是否已存在
-        if (getByUsername(user.getUsername()) != null) {
-            throw new ApiException(ResultCode.DUPLICATE_USERNAME);
-        }
-
-        // 检查邮箱是否已存在
-        if (user.getEmail() != null && getByEmail(user.getEmail()) != null) {
-            throw new ApiException(ResultCode.DUPLICATE_EMAIL);
-        }
-
-        // 检查手机号是否已存在
-        if (user.getPhone() != null && !user.getPhone().isEmpty() && getByPhone(user.getPhone()) != null) {
-            throw new ApiException(ResultCode.DUPLICATE_PHONE);
-        }
-
-        // 验证系别是否存在
-        if (user.getDepartmentId() != null) {
-            Department department = departmentMapper.selectById(user.getDepartmentId());
-            if (department == null) {
-                throw new ApiException(ResultCode.DEPARTMENT_NOT_EXIST);
-            }
-        }
-
-        // 加密密码
-        user.setPassword(PasswordUtil.encode(user.getPassword()));
-
-        // 保存用户
-        save(user);
-
-        // 查询学生角色ID
-        Role studentRole = roleMapper.selectOne(
-                new LambdaQueryWrapper<Role>()
-                        .eq(Role::getRoleName, "student")
-        );
-
-        if (studentRole != null) {
-            // 自动分配学生角色
-            UserRole userRole = new UserRole();
-            userRole.setUserId(user.getId());
-            userRole.setRoleId(studentRole.getId());
-            userRoleMapper.insert(userRole);
-        }
     }
 
     @Override

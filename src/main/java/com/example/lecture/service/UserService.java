@@ -40,11 +40,6 @@ public interface UserService extends IService<User> {
     Page<User> getUserPage(UserQueryDTO queryDTO);
 
     /**
-     * 用户注册
-     */
-    void register(User user);
-
-    /**
      * 用户登录
      */
     String login(String username, String password);

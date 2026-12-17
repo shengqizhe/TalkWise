@@ -22,7 +22,6 @@ public class SaTokenConfig implements WebMvcConfigurer {
         registry.addInterceptor(new SaInterceptor(handle -> {
             SaRouter.match("/**")
                     .notMatch("/auth/login")
-                    .notMatch("/auth/register")
                     .notMatch("/auth/reset-password")
                     .notMatch("/swagger-ui/**")
                     .notMatch("/v3/api-docs/**")

@@ -2,7 +2,6 @@ package com.example.lecture.controller;
 
 import com.example.lecture.common.api.Result;
 import com.example.lecture.dto.LoginDTO;
-import com.example.lecture.dto.RegisterDTO;
 import com.example.lecture.dto.ResetPasswordDTO;
 import com.example.lecture.service.AuthService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,13 +23,6 @@ public class AuthController {
         Map<String, String> data = new HashMap<>();
         data.put("token", token);
         return Result.success(data);
-    }
-
-    @PostMapping("/register")
-    public Result<Void> register(@Validated @RequestBody RegisterDTO registerDTO) {
-        System.out.println("收到注册请求：" + registerDTO);
-        authService.register(registerDTO.getUsername(), registerDTO.getEmail(), registerDTO.getPassword());
-        return Result.success();
     }
 
     @PostMapping("/reset-password")

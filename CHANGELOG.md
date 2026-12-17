@@ -6,6 +6,50 @@
 
 ---
 
+## 2026-12-17 · 移除管理员端「任务中心」与「数据报表」功能
+
+**变更**
+- 移除管理员端「任务中心」：删除 `TaskCenter.vue`、`api/agentTask.js`、路由与菜单入口；后端删除 `AgentTaskController`、`AgentTaskService(Impl)`、`AgentTaskMapper`、`AgentTask` 实体、`AgentTaskCreateRequest` 及整个 `agent.task` 包（Scheduler/Runner/Executor 等）；数据库删除 `agent_task` 表（`schema.sql` 同步移除）。
+- 移除管理员端「数据报表」：删除 `AdminReport.vue`、路由与菜单入口（该页面仅复用公共接口，无专属后端与数据表）。
+- AI 助手「评价分析」改为对话内同步执行：删除"大数据量转后台任务"分支与 `getAnalysisTaskStatus` 工具，`AgentProperties` 与 `application.yml` 移除 `async-threshold-batches` 配置；分批（Map-Reduce）分析逻辑保留。
+
+**影响**
+- 管理员导航「数据报表」「任务中心」两项消失；`/admin/tasks`、`/admin/report` 路由失效。
+- `agent_task` 表及其中历史任务数据被删除，不可恢复。
+- AI 助手评价分析不再产生后台任务与完成通知，统一在对话内直接返回报告。
+
+---
+
+## 2026-12-17 · 禁止学生自助注册，账号仅由管理员导入添加
+
+**变更**
+- 删除前端「用户注册」页：移除 `Register.vue`、`/register` 路由、登录页「没有账号？去注册」入口及 `api/user.js` 中的 `register()`。
+- 删除后端两个自助注册接口：`AuthController` 的 `POST /auth/register` 与 `UserController` 的 `POST /user/register`，连带移除 `RegisterDTO`、`AuthService/AuthService.register`、`UserService/UserServiceImpl.register` 及 `SaTokenConfig` 中 `/auth/register` 的鉴权白名单。
+- 学生账号唯一入口为管理员端「用户管理 → 导入学生名单」（Excel 导入，默认密码 123456，自动绑定学生角色）。
+- 讲座预约接口 `/registration/register`（报名讲座）与本功能无关，保留不变。
+
+**影响**
+- 访问 `/register` 路由失效；直接调用 `/api/auth/register`、`/api/user/register` 未登录将被拦截，无法再自助创建账号。
+
+---
+
+## 2026-12-17 · 修复 WebSocket 连接失败（端口硬编码错误）
+
+**修复**
+- 前端 `utils/websocket.js` 中 SockJS 连接地址原为 `http://localhost:8080/api/ws`（旧端口硬编码），而后端实际运行于 1234 端口，导致连接重试 5 次后弹出「WebSocket连接失败，请刷新页面重试」。
+- 改为相对路径 `/api/ws`，与 REST 请求一样走 Vite 代理；`vite.config.js` 的 `/api` 代理补充 `ws: true` 以支持 WebSocket 升级请求。
+
+---
+
+## 2026-12-17 · 合并「讲座审核」与「发布管理」为一个页面
+
+**变更**
+- 「讲座审核」页升级为「讲座审核与发布」：待审核讲座支持通过/驳回，已发布讲座支持下架，未发布讲座（未结束且未过期）支持立即发布——原「发布管理」的全部能力并入。
+- 删除 `AdminPublish.vue`、路由 `/admin/publish` 与「更多」菜单中的「发布管理」入口。
+- AI 助手中管理员点击讲座卡片的跳转目标由 `/admin/publish` 改为 `/admin/audit`。
+
+---
+
 ## 2026-09-13 · README 与实现对齐：AI 入口、docs 清单、mvnw 与 IDEA 环境变量
 
 **变更**

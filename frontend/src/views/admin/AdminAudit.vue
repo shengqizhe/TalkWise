@@ -1,7 +1,7 @@
 <template>
   <div class="adm-audit">
     <div class="adm-title-row">
-      <h1 class="adm-page-h1">讲座审核队列</h1>
+      <h1 class="adm-page-h1">讲座审核与发布</h1>
     </div>
 
     <div class="adm-search-row">
@@ -9,7 +9,9 @@
       <select v-model="statusFilter" class="adm-select">
         <option value="">全部状态</option>
         <option value="pending">待审核</option>
-        <option value="passed">审核通过</option>
+        <option value="published">已发布</option>
+        <option value="unpublished">未发布</option>
+        <option value="ended">已结束/取消</option>
       </select>
       <button class="adm-btn adm-btn-primary" @click="applyFilter">查询</button>
     </div>
@@ -22,7 +24,7 @@
             <th>讲师</th>
             <th>时间地点</th>
             <th>讲座时间</th>
-            <th>审核状态</th>
+            <th>状态</th>
             <th>操作</th>
           </tr>
         </thead>
@@ -34,14 +36,32 @@
             <td>{{ formatFull(lecture.lectureTime) }}</td>
             <td>
               <span v-if="isPending(lecture)" class="adm-tag-orange">待审核</span>
-              <span v-else-if="lecture.publishStatus === 1" class="adm-tag-green">审核通过</span>
-              <span v-else class="adm-tag-gray">已驳回/过期</span>
+              <span v-else-if="isPublished(lecture)" class="adm-tag-green">已发布</span>
+              <span v-else-if="isEnded(lecture)" class="adm-tag-gray">已结束/已取消</span>
+              <span v-else class="adm-tag-gray">未发布</span>
             </td>
             <td>
+              <!-- 待审核：通过 / 驳回 -->
               <template v-if="isPending(lecture)">
                 <button class="adm-btn adm-btn-primary" @click="approve(lecture)">通过</button>
                 <button class="adm-btn adm-btn-red" @click="reject(lecture)">驳回</button>
               </template>
+              <!-- 已发布：下架 -->
+              <button
+                v-else-if="isPublished(lecture)"
+                class="adm-btn"
+                @click="togglePublish(lecture, 0)"
+              >
+                下架
+              </button>
+              <!-- 未发布且未结束：立即发布 -->
+              <button
+                v-else-if="canPublish(lecture)"
+                class="adm-btn adm-btn-primary"
+                @click="togglePublish(lecture, 1)"
+              >
+                立即发布
+              </button>
               <span v-else class="adm-tag-gray">-</span>
             </td>
           </tr>
@@ -63,13 +83,30 @@ const keyword = ref("");
 const statusFilter = ref("");
 
 function isPending(l) {
-  return l.publishStatus === 0 && l.status !== 3 && l.status !== 4;
+  return l.publishStatus === 0 && !isEnded(l);
+}
+
+function isPublished(l) {
+  return l.publishStatus === 1 && !isEnded(l);
+}
+
+function isEnded(l) {
+  return l.status === 3 || l.status === 4;
+}
+
+function canPublish(l) {
+  return l.publishStatus === 0 && !isEnded(l) && new Date(l.lectureTime) > new Date();
 }
 
 const filteredLectures = computed(() => {
   let list = lectures.value;
   if (statusFilter.value === "pending") list = list.filter(isPending);
-  else if (statusFilter.value === "passed") list = list.filter((l) => l.publishStatus === 1);
+  else if (statusFilter.value === "published") list = list.filter(isPublished);
+  else if (statusFilter.value === "unpublished") {
+    list = list.filter((l) => l.publishStatus === 0 && !isEnded(l));
+  } else if (statusFilter.value === "ended") {
+    list = list.filter(isEnded);
+  }
   if (keyword.value.trim()) {
     list = list.filter((l) => (l.title || "").includes(keyword.value.trim()));
   }
@@ -117,6 +154,18 @@ async function reject(lecture) {
     const res = await cancelLecture(lecture.id, "管理员驳回");
     if (res.code === 200) {
       ElMessage.success("已驳回");
+      loadData();
+    }
+  } catch (e) {
+    ElMessage.error("操作失败");
+  }
+}
+
+async function togglePublish(lecture, publishStatus) {
+  try {
+    const res = await updateLecturePublishStatus(lecture.id, publishStatus);
+    if (res.code === 200) {
+      ElMessage.success(publishStatus === 1 ? "已发布" : "已下架");
       loadData();
     }
   } catch (e) {

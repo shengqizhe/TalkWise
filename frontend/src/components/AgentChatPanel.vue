@@ -107,7 +107,6 @@ const TOOL_LABELS = {
   queryStatistics: '查询统计',
   generatePromotion: '生成宣传文案',
   analyzeEvaluations: '分析评价',
-  getAnalysisTaskStatus: '查询分析进度',
   estimateCapacity: '估算建议容量',
   recommendRoom: '推荐教室',
   prepareLectureCreation: '创建讲座草稿',
@@ -152,7 +151,7 @@ function openLecture(lec) {
   } else if (roles.includes('teacher')) {
     router.push('/teacher/lectures')
   } else if (roles.includes('admin')) {
-    router.push('/admin/publish')
+    router.push('/admin/audit')
   }
 }
 

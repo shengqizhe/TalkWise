@@ -48,13 +48,6 @@
               <button
                 type="button"
                 class="switch-btn"
-                @click="$router.push('/register')"
-              >
-                没有账号？去注册
-              </button>
-              <button
-                type="button"
-                class="switch-btn"
                 @click="$router.push('/forgot-password')"
               >
                 忘记密码？

@@ -30,7 +30,7 @@ class WebSocketService {
     return new Promise((resolve, reject) => {
       try {
         this.client = new Client({
-          webSocketFactory: () => new SockJS('http://localhost:8080/api/ws'),
+          webSocketFactory: () => new SockJS('/api/ws'),
           connectHeaders: {},
           debug: (str) => {
             console.log('STOMP Debug:', str)

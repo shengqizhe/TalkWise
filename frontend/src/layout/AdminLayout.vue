@@ -146,13 +146,10 @@ const topMenus = [
   { label: "讲座审核", path: "/admin/audit" },
   { label: "用户管理", path: "/admin/student-user" },
   { label: "讲师管理", path: "/admin/teacher-user" },
-  { label: "数据报表", path: "/admin/report" },
-  { label: "任务中心", path: "/admin/tasks" },
 ];
 
 // 低频功能：从「更多」下拉进入，去掉原有的 emoji 图标
 const moreMenus = [
-  { label: "发布管理", path: "/admin/publish" },
   { label: "分类管理", path: "/admin/category" },
   { label: "地点管理", path: "/admin/location" },
   { label: "系别管理", path: "/admin/department" },

@@ -5,7 +5,6 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.example.lecture.common.api.Result;
 import com.example.lecture.entity.User;
 import com.example.lecture.dto.UserInfoDTO;
-import com.example.lecture.dto.RegisterDTO;
 import com.example.lecture.dto.UserUpdateDTO;
 import com.example.lecture.dto.PasswordUpdateDTO;
 import com.example.lecture.dto.UserQueryDTO;
@@ -41,16 +40,6 @@ public class UserController {
     
     public UserController(UserService userService) {
         this.userService = userService;
-    }
-    
-    @Operation(summary = "用户注册")
-    @PostMapping("/register")
-    public Result<Void> register(@Valid @RequestBody RegisterDTO registerDTO) {
-        // 将DTO转换为实体
-        User user = new User();
-        BeanUtils.copyProperties(registerDTO, user);
-        userService.register(user);
-        return Result.success();
     }
     
     @Operation(summary = "用户登录")

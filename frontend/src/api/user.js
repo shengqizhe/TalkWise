@@ -9,15 +9,6 @@ export function login(data) {
   });
 }
 
-// 用户注册
-export function register(data) {
-  return request({
-    url: "/auth/register",
-    method: "post",
-    data,
-  });
-}
-
 // 重置密码
 export function resetPassword(data) {
   return request({

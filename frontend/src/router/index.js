@@ -19,12 +19,6 @@ const routes = [
     meta: { requiresAuth: false },
   },
   {
-    path: "/register",
-    name: "Register",
-    component: () => import("../views/Register.vue"),
-    meta: { requiresAuth: false },
-  },
-  {
     path: "/forgot-password",
     name: "ForgotPassword",
     component: () => import("../views/ForgotPassword.vue"),
@@ -141,12 +135,6 @@ const routes = [
         meta: { roles: ["admin"] },
       },
       {
-        path: "publish",
-        name: "AdminPublish",
-        component: () => import("../views/admin/AdminPublish.vue"),
-        meta: { roles: ["admin"] },
-      },
-      {
         path: "student-user",
         name: "StudentUser",
         component: () => import("../views/admin/StudentUser.vue"),
@@ -177,21 +165,9 @@ const routes = [
         meta: { roles: ["admin"] },
       },
       {
-        path: "tasks",
-        name: "TaskCenter",
-        component: () => import("../views/admin/TaskCenter.vue"),
-        meta: { roles: ["admin"] },
-      },
-      {
         path: "category",
         name: "AdminCategory",
         component: () => import("../views/admin/AdminCategory.vue"),
-        meta: { roles: ["admin"] },
-      },
-      {
-        path: "report",
-        name: "AdminReport",
-        component: () => import("../views/admin/AdminReport.vue"),
         meta: { roles: ["admin"] },
       },
       {
