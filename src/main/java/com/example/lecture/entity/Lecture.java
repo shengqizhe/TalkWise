@@ -104,11 +104,6 @@ public class Lecture {
     private Integer publishStatus;
     
     /**
-     * 推荐分数
-     */
-    private Double recommendScore;
-    
-    /**
      * 是否删除(0:未删除 1:已删除)
      */
     @TableLogic

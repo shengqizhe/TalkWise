@@ -11,6 +11,9 @@
             {{ lecture.title }}（{{ formatFull(lecture.lectureTime) }}）
           </option>
         </select>
+        <button class="btn-export" :disabled="!selectedId" @click="handleExport">
+          导出名单
+        </button>
       </div>
 
       <div class="table-wrap">
@@ -70,6 +73,7 @@ import {
   getLectureRegistrations,
   checkinRegistration,
   cancelCheckin,
+  exportRegistrationList,
 } from "../../api/registration";
 
 const route = useRoute();
@@ -143,6 +147,32 @@ async function handleCheckin(reg, doCheckin) {
   }
 }
 
+// 导出当前讲座的报名名单（后端 EasyExcel 生成）
+async function handleExport() {
+  if (!selectedId.value) {
+    ElMessage.warning("请先选择讲座");
+    return;
+  }
+  try {
+    const blob = await exportRegistrationList(selectedId.value);
+    const lecture = lectures.value.find((l) => l.id === selectedId.value);
+    const url = URL.createObjectURL(
+      new Blob([blob], { type: "application/vnd.ms-excel" })
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `报名名单-${lecture ? lecture.title : selectedId.value}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+    ElMessage.success("导出成功");
+  } catch (error) {
+    console.error("导出报名名单失败:", error);
+    ElMessage.error(
+      error.response?.data?.message || "导出失败，请稍后重试"
+    );
+  }
+}
+
 function formatFull(dateString) {
   if (!dateString) return "时间待定";
   const date = new Date(dateString);
@@ -177,6 +207,31 @@ onMounted(loadLectures);
 
 .select-box {
   margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.btn-export {
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: 1px solid #000;
+  background: #000;
+  color: #fff;
+  font-size: 14px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-export:hover:not(:disabled) {
+  background: #333;
+  border-color: #333;
+}
+
+.btn-export:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .lecture-select {

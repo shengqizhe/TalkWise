@@ -46,15 +46,6 @@ export function importStudentListJson(data) {
   });
 }
 
-export function exportStudentList(params) {
-  return request({
-    url: "/student/export",
-    method: "get",
-    params,
-    responseType: "blob", // 关键：返回文件流
-  });
-}
-
 // 获取所有学生用户列表（不分页，用于导出）
 export function fetchAllStudentUsers(params) {
     return request({

@@ -1,15 +1,21 @@
 package com.example.lecture.controller;
 
+import com.alibaba.excel.EasyExcel;
+import cn.dev33.satoken.stp.StpUtil;
 import com.example.lecture.common.api.Result;
+import com.example.lecture.dto.RegistrationExportDTO;
 import com.example.lecture.dto.RegistrationLectureDTO;
 import com.example.lecture.dto.RegistrationUserDTO;
 import com.example.lecture.service.RegistrationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -67,11 +73,38 @@ public class RegistrationController {
         return Result.success(registrations);
     }
     
+    @Operation(summary = "导出讲座报名名单（仅讲座组织者/管理员）")
+    @GetMapping("/export")
+    public void exportRegistrationList(
+            @Parameter(description = "讲座ID") @RequestParam Long lectureId,
+            HttpServletResponse response) {
+        try {
+            Long userId = StpUtil.getLoginIdAsLong();
+            List<RegistrationExportDTO> list = registrationService.getRegistrationExportList(lectureId, userId);
+
+            response.setContentType("application/vnd.ms-excel");
+            response.setCharacterEncoding("utf-8");
+            String fileName = URLEncoder.encode("报名名单", StandardCharsets.UTF_8).replaceAll("\\+", "%20");
+            response.setHeader("Content-disposition", "attachment;filename*=utf-8''" + fileName + ".xlsx");
+
+            EasyExcel.write(response.getOutputStream(), RegistrationExportDTO.class)
+                    .sheet("报名名单").doWrite(list);
+        } catch (Exception e) {
+            // 失败时返回错误信息（如权限不足、讲座不存在）
+            try {
+                response.setContentType("text/plain;charset=utf-8");
+                response.getWriter().write("导出失败：" + (e.getMessage() == null ? "未知原因" : e.getMessage()));
+            } catch (Exception ignored) {}
+        }
+    }
+
     @Operation(summary = "学生签到")
     @PostMapping("/checkin")
     public Result<Void> checkin(
-            @Parameter(description = "报名记录ID") @RequestParam Long registrationId) {
-        registrationService.checkin(registrationId);
+            @Parameter(description = "报名记录ID") @RequestParam Long registrationId,
+            @Parameter(description = "签到人纬度") @RequestParam(required = false) Double latitude,
+            @Parameter(description = "签到人经度") @RequestParam(required = false) Double longitude) {
+        registrationService.checkin(registrationId, latitude, longitude);
         return Result.success();
     }
     

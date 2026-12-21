@@ -1,17 +1,21 @@
 package com.example.lecture.service.impl;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.lecture.common.api.ResultCode;
 import com.example.lecture.common.exception.ApiException;
+import com.example.lecture.dto.RegistrationExportDTO;
 import com.example.lecture.dto.RegistrationLectureDTO;
 import com.example.lecture.dto.RegistrationUserDTO;
 import com.example.lecture.entity.*;
 import com.example.lecture.mapper.RegistrationMapper;
 import com.example.lecture.service.*;
+import com.example.lecture.util.GeoUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +46,16 @@ public class RegistrationServiceImpl extends ServiceImpl<RegistrationMapper, Reg
 
     @Autowired
     private LocationService locationService;
+
+    @Autowired
+    private UserRoleService userRoleService;
+
+    @Autowired
+    private RoleService roleService;
+
+    /** 定位签到最大距离（米），本人签到时校验，教师代标记不校验 */
+    @Value("${checkin.max-distance-meters:100}")
+    private Double maxDistanceMeters;
 
     @Lazy
     @Autowired
@@ -457,7 +471,7 @@ public class RegistrationServiceImpl extends ServiceImpl<RegistrationMapper, Reg
     
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void checkin(Long registrationId) {
+    public void checkin(Long registrationId, Double latitude, Double longitude) {
         // 1. 获取报名记录
         Registration registration = getById(registrationId);
         if (registration == null) {
@@ -491,7 +505,31 @@ public class RegistrationServiceImpl extends ServiceImpl<RegistrationMapper, Reg
             }
         }
         
-        // 6. 更新签到状态与签到时间
+        // 6. 定位签到校验：本人签到必须传入定位且距讲座地点不超过 max-distance-meters（默认 100 米）
+        //    教师代学生标记签到时不传坐标，跳过距离校验
+        boolean selfCheckin;
+        try {
+            selfCheckin = registration.getUserId().equals(StpUtil.getLoginIdAsLong());
+        } catch (Exception e) {
+            selfCheckin = false;
+        }
+        if (selfCheckin) {
+            if (latitude == null || longitude == null) {
+                throw new ApiException("无法获取定位信息，请允许浏览器定位后重试");
+            }
+            Location location = lecture.getLocationId() != null
+                    ? locationService.getById(lecture.getLocationId()) : null;
+            if (location != null && location.getLatitude() != null && location.getLongitude() != null) {
+                double distance = GeoUtil.distanceMeters(latitude, longitude,
+                        location.getLatitude().doubleValue(), location.getLongitude().doubleValue());
+                if (distance > maxDistanceMeters) {
+                    throw new ApiException("签到失败：当前距离讲座地点约 " + (int) distance
+                            + " 米，超出 " + maxDistanceMeters.intValue() + " 米签到范围");
+                }
+            }
+        }
+
+        // 7. 更新签到状态与签到时间
         registration.setCheckinStatus(1);
         registration.setCheckinTime(LocalDateTime.now());
         boolean updateSuccess = updateById(registration);
@@ -574,5 +612,39 @@ public class RegistrationServiceImpl extends ServiceImpl<RegistrationMapper, Reg
          }
          
          log.info("讲座[{}]已重置{}条报名记录的签到状态", lectureId, resetCount);
+    }
+
+    // ==================== 导出 ====================
+
+    @Override
+    public List<RegistrationExportDTO> getRegistrationExportList(Long lectureId, Long currentUserId) {
+        Lecture lecture = lectureService.getById(lectureId);
+        if (lecture == null) {
+            throw new ApiException("讲座不存在");
+        }
+        boolean admin = hasRoleLike(currentUserId, "admin");
+        if (!admin && !currentUserId.equals(lecture.getOrganizerId())) {
+            throw new ApiException("只有讲座组织者或管理员才能导出报名名单");
+        }
+        return getLectureRegistrations(lectureId).stream()
+                .map(RegistrationExportDTO::from)
+                .collect(Collectors.toList());
+    }
+
+    /** 判断用户是否拥有名称包含 keyword 的角色（如 admin） */
+    private boolean hasRoleLike(Long userId, String keyword) {
+        List<Long> roleIds = userRoleService.list(new LambdaQueryWrapper<UserRole>()
+                        .eq(UserRole::getUserId, userId))
+                .stream()
+                .map(UserRole::getRoleId)
+                .distinct()
+                .toList();
+        if (roleIds.isEmpty()) {
+            return false;
+        }
+        return roleService.listByIds(roleIds).stream()
+                .map(Role::getRoleName)
+                .filter(Objects::nonNull)
+                .anyMatch(name -> name.toLowerCase().contains(keyword));
     }
 }

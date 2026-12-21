@@ -161,6 +161,20 @@
             <el-icon class="action-icon" v-else><Check /></el-icon>
             {{ isRegistered ? "取消报名" : "立即报名" }}
           </el-button>
+          <!-- 签到按钮：已报名 + 讲座进行中时显示（与"我的预约"页一致） -->
+          <el-button
+            v-if="isRegistered && lecture.status === 2 && userStore.userInfo"
+            type="success"
+            size="large"
+            round
+            class="action-button checkin-button"
+            :disabled="checkinStatus === 1"
+            :loading="checkinLoading"
+            @click="handleCheckin"
+          >
+            <el-icon class="action-icon"><Checked /></el-icon>
+            {{ checkinStatus === 1 ? "已签到" : "签到" }}
+          </el-button>
           <div
             class="action-hint"
             v-if="lecture.status === 3 || lecture.status === 4"
@@ -202,16 +216,19 @@ import {
   Document,
   Warning,
   Check,
+  Checked,
   Close,
   Promotion,
 } from "@element-plus/icons-vue";
 import { useUserStore } from "../../stores/user";
 import { getLectureById } from "../../api/lecture";
+import { getCurrentCoords } from "../../utils/geolocation";
 import {
   registerLecture,
   cancelRegistration,
   checkRegistration,
   getLectureRegistrations,
+  checkinRegistration,
 } from "../../api/registration";
 import { useWebSocket } from "../../composables/useWebSocket";
 
@@ -228,6 +245,9 @@ const lectureId = route.params.id;
 const lecture = ref(null);
 const loading = ref(false);
 const isRegistered = ref(false);
+const myRegistrationId = ref(null); // 当前用户在该讲座的报名记录 ID
+const checkinStatus = ref(0); // 0:未签到 1:已签到
+const checkinLoading = ref(false);
 
 // 处理宣讲图片URL
 function getPromotionImages(promotionContent) {
@@ -274,6 +294,14 @@ async function fetchLectureDetail() {
           registrationsRes.data.filter((reg) => reg.status === 1) || [];
         // 使用报名列表长度作为已报名人数
         lecture.value.registeredCount = activeRegistrations.length;
+        // 记录当前用户的报名记录（用于详情页签到）
+        if (userStore.userInfo) {
+          const mine = activeRegistrations.find(
+            (reg) => reg.userId === userStore.userInfo.id
+          );
+          myRegistrationId.value = mine ? mine.id : null;
+          checkinStatus.value = mine ? mine.checkinStatus || 0 : 0;
+        }
       }
     }
   } catch (error) {
@@ -281,6 +309,44 @@ async function fetchLectureDetail() {
     ElMessage.error("获取讲座详情失败");
   } finally {
     loading.value = false;
+  }
+}
+
+// 处理签到（讲座进行中，需浏览器定位且距讲座地点 ≤100m）
+async function handleCheckin() {
+  if (!userStore.userInfo) {
+    ElMessage.warning("请先登录");
+    return;
+  }
+  if (!myRegistrationId.value) {
+    ElMessage.warning("未找到报名记录");
+    return;
+  }
+  let coords;
+  try {
+    coords = await getCurrentCoords();
+  } catch (error) {
+    ElMessage.warning(error.message || "定位失败，无法签到");
+    return;
+  }
+  checkinLoading.value = true;
+  try {
+    const res = await checkinRegistration(
+      myRegistrationId.value,
+      coords.latitude,
+      coords.longitude
+    );
+    if (res.code === 200) {
+      ElMessage.success("签到成功");
+      checkinStatus.value = 1;
+    } else {
+      ElMessage.error(res.message || "签到失败");
+    }
+  } catch (error) {
+    console.error("签到失败:", error);
+    ElMessage.error(error.response?.data?.message || "签到失败，请稍后重试");
+  } finally {
+    checkinLoading.value = false;
   }
 }
 
@@ -687,6 +753,10 @@ onUnmounted(() => {
   font-weight: 500;
   transition: all 0.3s ease;
   min-width: 180px;
+}
+
+.checkin-button {
+  margin-left: 12px;
 }
 
 .action-button:hover:not(:disabled) {

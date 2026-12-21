@@ -138,3 +138,7 @@ agent:
     batch-max-items: ${ANALYSIS_BATCH_MAX_ITEMS:40}                # 每批条数安全阀（防短评碎片化）
     min-content-length: ${ANALYSIS_MIN_CONTENT_LENGTH:5}           # 低于此长度的评价仅计数不分析
     reduce-input-budget-tokens: ${ANALYSIS_REDUCE_BUDGET:8000}     # Reduce 输入预算，超则两级 Reduce
+
+# 签到配置
+checkin:
+  max-distance-meters:   # 定位签到最大距离（米），本人签到超出则拒绝；教师代标记不校验

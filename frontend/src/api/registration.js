@@ -53,13 +53,15 @@ export function getUserRegistrations(userId, status) {
   });
 }
 
-// 签到
-export function checkinRegistration(registrationId) {
+// 签到（本人签到必须传定位坐标，后端校验与讲座地点距离 ≤100m；教师代标记可不传）
+export function checkinRegistration(registrationId, latitude, longitude) {
   return request({
     url: "/registration/checkin",
     method: "post",
     params: {
       registrationId,
+      latitude,
+      longitude,
     },
   });
 }
@@ -72,5 +74,15 @@ export function cancelCheckin(registrationId) {
     params: {
       registrationId,
     },
+  });
+}
+
+// 导出讲座报名名单（返回 Blob 文件流；仅讲座组织者/管理员）
+export function exportRegistrationList(lectureId) {
+  return request({
+    url: "/registration/export",
+    method: "get",
+    params: { lectureId },
+    responseType: "blob",
   });
 }

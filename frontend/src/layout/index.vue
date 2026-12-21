@@ -33,7 +33,6 @@
             </div>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="profile">个人信息</el-dropdown-item>
                 <el-dropdown-item command="password">修改密码</el-dropdown-item>
                 <el-dropdown-item divided command="logout">退出登录</el-dropdown-item>
               </el-dropdown-menu>
@@ -47,60 +46,6 @@
     <main class="page-main">
       <router-view />
     </main>
-
-    <!-- 个人信息对话框 -->
-    <el-dialog v-model="profileDialogVisible" title="个人信息" width="500px">
-      <el-form ref="profileFormRef" :model="profileForm" :rules="profileRules" label-width="100px">
-        <el-form-item label="头像">
-          <div class="avatar-upload-container">
-            <el-avatar :size="100" :src="profileForm.avatar || userStore.userInfo?.avatar">
-              {{ userStore.userInfo?.realName?.charAt(0) || userStore.userInfo?.username?.charAt(0) }}
-            </el-avatar>
-            <el-upload
-              class="avatar-uploader"
-              action=""
-              :http-request="uploadAvatar"
-              :show-file-list="false"
-              :on-success="handleAvatarSuccess"
-              :before-upload="beforeAvatarUpload"
-            >
-              <el-button type="primary" size="small">更换头像</el-button>
-            </el-upload>
-          </div>
-        </el-form-item>
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="profileForm.username" placeholder="请输入用户名" disabled />
-        </el-form-item>
-        <el-form-item label="真实姓名" prop="realName">
-          <el-input v-model="profileForm.realName" placeholder="请输入真实姓名" />
-        </el-form-item>
-        <el-form-item label="学号/工号" prop="studentTeacherId">
-          <el-input v-model="profileForm.studentTeacherId" placeholder="请输入学号/工号" disabled />
-        </el-form-item>
-        <el-form-item label="邮箱" prop="email">
-          <el-input v-model="profileForm.email" placeholder="请输入邮箱" />
-        </el-form-item>
-        <el-form-item label="手机号" prop="phone">
-          <el-input v-model="profileForm.phone" placeholder="请输入手机号" />
-        </el-form-item>
-        <el-form-item label="系别" prop="departmentId">
-          <el-select v-model="profileForm.departmentId" placeholder="请选择系别" clearable>
-            <el-option
-              v-for="dept in departmentList"
-              :key="dept.id"
-              :label="dept.departmentName"
-              :value="dept.id"
-            />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button @click="profileDialogVisible = false">取消</el-button>
-          <el-button type="primary" :loading="profileLoading" @click="submitProfileForm">保存</el-button>
-        </div>
-      </template>
-    </el-dialog>
 
     <!-- 修改密码对话框 -->
     <el-dialog v-model="passwordDialogVisible" title="修改密码" width="500px">
@@ -129,8 +74,7 @@
 import { computed, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useUserStore } from "../stores/user";
-import { updatePassword, updateUser, uploadAvatar as uploadAvatarAPI } from "../api/user";
-import { fetchAllDepartments } from "../api/department";
+import { updatePassword } from "../api/user";
 import { ElMessage, ElMessageBox } from "element-plus";
 import AgentDrawer from "../components/AgentDrawer.vue";
 import BellNotification from "../components/BellNotification.vue";
@@ -162,7 +106,7 @@ const MENUS = {
   student: [
     { label: "首页", to: "/student/dashboard" },
     { label: "讲座列表", to: "/student/lectures" },
-    { label: "我的预约", to: "/student/registrations" },
+    { label: "讲座记录", to: "/student/registrations" },
     { label: "个人中心", to: "/student/profile" },
   ],
 };
@@ -183,14 +127,7 @@ const avatarText = computed(() => {
 });
 
 function handleCommand(command) {
-  if (command === "profile") {
-    // 学生端已有独立个人中心页面，其余角色使用弹窗
-    if (userRole.value === "student") {
-      router.push("/student/profile");
-    } else {
-      openProfileDialog();
-    }
-  } else if (command === "password") {
+  if (command === "password") {
     openPasswordDialog();
   } else if (command === "logout") {
     ElMessageBox.confirm("确定要退出登录吗？", "提示", { type: "warning" }).then(async () => {
@@ -200,102 +137,6 @@ function handleCommand(command) {
     });
   }
 }
-
-// ---------- 个人信息 ----------
-const profileDialogVisible = ref(false);
-const profileForm = reactive({
-  id: "",
-  username: "",
-  realName: "",
-  studentTeacherId: "",
-  email: "",
-  phone: "",
-  avatar: "",
-  departmentId: undefined,
-});
-const profileFormRef = ref(null);
-const profileLoading = ref(false);
-const profileRules = {};
-const departmentList = ref([]);
-
-const openProfileDialog = () => {
-  Object.assign(profileForm, userStore.userInfo);
-  profileDialogVisible.value = true;
-  if (departmentList.value.length === 0) loadDepartments();
-};
-
-const beforeAvatarUpload = (file) => {
-  const isImage = ["image/jpeg", "image/png", "image/gif"].includes(file.type);
-  const isLt2M = file.size / 1024 / 1024 < 2;
-  if (!isImage) {
-    ElMessage.error("头像只能是JPG/PNG/GIF格式!");
-    return false;
-  }
-  if (!isLt2M) {
-    ElMessage.error("头像大小不能超过2MB!");
-    return false;
-  }
-  return true;
-};
-
-const uploadAvatar = async (options) => {
-  const formData = new FormData();
-  formData.append("file", options.file);
-  try {
-    profileLoading.value = true;
-    const response = await uploadAvatarAPI(formData);
-    if (response.code === 200) {
-      options.onSuccess(response);
-    } else {
-      options.onError(new Error(response.message || "上传失败"));
-    }
-  } catch (error) {
-    options.onError(error);
-  } finally {
-    profileLoading.value = false;
-  }
-};
-
-const handleAvatarSuccess = (response) => {
-  if (response.code === 200 && response.data) {
-    profileForm.avatar = response.data.url;
-    ElMessage.success("头像上传成功");
-  }
-};
-
-const submitProfileForm = async () => {
-  if (!profileFormRef.value) return;
-  await profileFormRef.value.validate(async (valid) => {
-    if (!valid) return;
-    try {
-      profileLoading.value = true;
-      const response = await updateUser(profileForm);
-      if (response.code === 200) {
-        ElMessage.success("个人信息更新成功");
-        profileDialogVisible.value = false;
-        await userStore.getUserInfoAction();
-      } else {
-        ElMessage.error(response.message || "个人信息更新失败");
-      }
-    } catch (error) {
-      console.error("更新个人信息失败:", error);
-      ElMessage.error("更新个人信息失败");
-    } finally {
-      profileLoading.value = false;
-    }
-  });
-};
-
-const loadDepartments = async () => {
-  try {
-    const res = await fetchAllDepartments();
-    if (res.code === 200) {
-      departmentList.value = res.data || [];
-    }
-  } catch (error) {
-    console.error("获取系别信息失败:", error);
-  }
-};
 
 // ---------- 修改密码 ----------
 const passwordDialogVisible = ref(false);

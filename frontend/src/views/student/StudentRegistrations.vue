@@ -2,39 +2,60 @@
   <div class="student-registrations">
     <div class="container">
       <div class="page-title">
-        <h1>我的预约</h1>
+        <h1>讲座记录</h1>
       </div>
 
-      <div v-if="bookings.length" class="booking-grid">
-        <div v-for="booking in bookings" :key="booking.lectureId" class="booking-card">
-          <div class="card-head">
-            <router-link :to="`/student/lectures/${booking.lectureId}`" class="card-title">
-              {{ booking.lectureTitle }}
-            </router-link>
-            <span class="status-dot" :style="{ color: dotColor(booking.status) }">●</span>
-          </div>
-          <p>主讲人：{{ booking.speaker }}</p>
-          <p>时间：{{ formatTime(booking.startTime) }}</p>
-          <p>地点：{{ booking.location || '未设置' }}</p>
-          <div class="card-bottom">
-            <div class="bottom-left">
-              <button class="btn-status" @click="viewDetail(booking)">已预约</button>
-              <span v-if="booking.checkinStatus === 1" class="checkin-badge">✓ 已签到</span>
+      <div class="record-layout">
+        <!-- 左侧筛选导航 -->
+        <aside class="filter-side">
+          <button
+            v-for="tab in filterTabs"
+            :key="tab.key"
+            class="filter-item"
+            :class="{ active: activeFilter === tab.key }"
+            @click="activeFilter = tab.key"
+          >
+            <span>{{ tab.label }}</span>
+            <span class="filter-count">{{ tab.count }}</span>
+          </button>
+        </aside>
+
+        <!-- 右侧记录列表 -->
+        <div class="record-content">
+          <div v-if="filteredBookings.length" class="booking-grid">
+            <div v-for="booking in filteredBookings" :key="booking.lectureId" class="booking-card">
+              <div class="card-head">
+                <router-link :to="`/student/lectures/${booking.lectureId}`" class="card-title">
+                  {{ booking.lectureTitle }}
+                </router-link>
+                <span class="status-dot" :style="{ color: dotColor(booking.status) }">●</span>
+              </div>
+              <p>主讲人：{{ booking.speaker }}</p>
+              <p>时间：{{ formatTime(booking.startTime) }}</p>
+              <p>地点：{{ booking.location || '未设置' }}</p>
+              <div class="card-bottom">
+                <div class="bottom-left">
+                  <button class="btn-status" @click="viewDetail(booking)">
+                    {{ statusText(booking.lectureStatus) }}
+                  </button>
+                  <span v-if="booking.checkinStatus === 1" class="checkin-badge">✓ 已签到</span>
+                </div>
+                <div class="bottom-right">
+                  <button v-if="canCheckin(booking)" class="btn-primary-sm" @click="handleCheckin(booking)">
+                    签到
+                  </button>
+                  <button v-if="canEvaluate(booking)" class="btn-primary-sm" @click="openEvaluate(booking)">
+                    {{ booking.evaluation ? '修改评价' : '评价' }}
+                  </button>
+                  <button v-if="canCancel(booking)" class="btn-cancel" @click="handleCancel(booking)">取消预约</button>
+                </div>
+              </div>
             </div>
-            <div class="bottom-right">
-              <button v-if="canCheckin(booking)" class="btn-primary-sm" @click="handleCheckin(booking)">
-                签到
-              </button>
-              <button v-if="canEvaluate(booking)" class="btn-primary-sm" @click="openEvaluate(booking)">
-                {{ booking.evaluation ? '修改评价' : '评价' }}
-              </button>
-              <button class="btn-cancel" @click="handleCancel(booking)">取消预约</button>
-            </div>
           </div>
+
+          <p v-else class="empty-tip">{{ emptyTip }}</p>
         </div>
       </div>
-
-      <p v-else class="empty-tip">还没有预约任何讲座，去讲座列表看看吧</p>
     </div>
 
     <!-- 评价对话框 -->
@@ -42,7 +63,8 @@
       <p class="eval-lecture">《{{ evalForm.lectureTitle }}》</p>
       <div class="eval-row">
         <label>评分</label>
-        <el-rate v-model="evalForm.score" show-text :texts="['很差', '较差', '一般', '不错', '很棒']" />
+        <el-rate v-model="evalForm.score" />
+        <span class="rate-text">{{ rateTexts[evalForm.score - 1] || "未评分" }}</span>
       </div>
       <div class="eval-row eval-content-row">
         <label>评价内容</label>
@@ -64,7 +86,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useUserStore } from "../../stores/user";
@@ -72,7 +94,9 @@ import {
   getUserRegistrations,
   cancelRegistration,
   checkinRegistration,
+  cancelCheckin,
 } from "../../api/registration";
+import { getCurrentCoords } from "../../utils/geolocation";
 import {
   getEvaluationsByUserId,
   createEvaluation,
@@ -82,6 +106,53 @@ import {
 const router = useRouter();
 const userStore = useUserStore();
 const bookings = ref([]);
+
+// 左侧筛选：all 全部 / upcoming 未开始 / ended 已结束
+const activeFilter = ref("all");
+
+// 讲座状态：1:未开始 2:进行中 3:已结束 4:已取消
+function statusText(lectureStatus) {
+  return { 1: "未开始", 2: "进行中", 3: "已结束", 4: "已取消" }[lectureStatus] || "未开始";
+}
+
+// 是否已结束（已结束才归入"已结束"筛选，其余归入"未开始"）
+function isEnded(booking) {
+  return booking.lectureStatus === 3;
+}
+
+const filteredBookings = computed(() => {
+  if (activeFilter.value === "ended") {
+    return bookings.value.filter(isEnded);
+  }
+  if (activeFilter.value === "upcoming") {
+    return bookings.value.filter((b) => !isEnded(b));
+  }
+  return bookings.value;
+});
+
+const filterTabs = computed(() => [
+  { key: "all", label: "全部", count: bookings.value.length },
+  {
+    key: "upcoming",
+    label: "未开始",
+    count: bookings.value.filter((b) => !isEnded(b)).length,
+  },
+  {
+    key: "ended",
+    label: "已结束",
+    count: bookings.value.filter(isEnded).length,
+  },
+]);
+
+const emptyTip = computed(() => {
+  if (!bookings.value.length) return "还没有预约任何讲座，去讲座列表看看吧";
+  if (activeFilter.value === "upcoming") return "暂无未开始的讲座记录";
+  if (activeFilter.value === "ended") return "暂无已结束的讲座记录";
+  return "暂无讲座记录";
+});
+
+// 评分文案（始终显示，与星级联动）
+const rateTexts = ["很差", "较差", "一般", "不错", "很棒"];
 
 // 评价对话框
 const evaluateVisible = ref(false);
@@ -94,7 +165,7 @@ const evalForm = reactive({
   content: "",
 });
 
-// 加载我的预约（附带：我的评价记录，用于判断"评价/修改评价"）
+// 加载讲座记录（附带：我的评价记录，用于判断"评价/修改评价"）
 async function loadBookings() {
   if (!userStore.userInfo?.id) return;
   try {
@@ -111,14 +182,14 @@ async function loadBookings() {
       evaluation: evalMap[item.lectureId] || null,
     }));
   } catch (error) {
-    console.error("加载我的预约失败:", error);
-    ElMessage.error("加载我的预约失败");
+    console.error("加载讲座记录失败:", error);
+    ElMessage.error("加载讲座记录失败");
   }
 }
 
-// 状态圆点颜色：待确认灰 / 已确认绿
+// 状态圆点颜色：已报名绿 / 已取消灰（后端 status：1已报名 2已取消）
 function dotColor(status) {
-  return status === "confirmed" ? "#52c41a" : "#999";
+  return status === 1 ? "#52c41a" : "#999";
 }
 
 // 查看讲座详情
@@ -129,16 +200,27 @@ function viewDetail(booking) {
 // 可签到：已确认报名、未签到，且讲座进行中（与后端校验一致）
 function canCheckin(booking) {
   return (
-    booking.status === "confirmed" &&
+    booking.status === 1 &&
     booking.checkinStatus !== 1 &&
     booking.lectureStatus === 2
   );
 }
 
-// 签到
+// 签到（需浏览器定位，距讲座地点超过 100 米无法签到）
 async function handleCheckin(booking) {
+  let coords;
   try {
-    const res = await checkinRegistration(booking.id);
+    coords = await getCurrentCoords();
+  } catch (error) {
+    ElMessage.warning(error.message || "定位失败，无法签到");
+    return;
+  }
+  try {
+    const res = await checkinRegistration(
+      booking.id,
+      coords.latitude,
+      coords.longitude
+    );
     if (res.code === 200) {
       ElMessage.success("签到成功");
       booking.checkinStatus = 1;
@@ -147,13 +229,18 @@ async function handleCheckin(booking) {
     }
   } catch (error) {
     console.error("签到失败:", error);
-    ElMessage.error("签到失败，请稍后重试");
+    ElMessage.error(error.response?.data?.message || "签到失败，请稍后重试");
   }
 }
 
-// 可评价：已确认报名且讲座已结束（lectureStatus = 3）
+// 可评价：已报名（status=1）且讲座已结束（lectureStatus = 3）
 function canEvaluate(booking) {
-  return booking.status === "confirmed" && booking.lectureStatus === 3;
+  return booking.status === 1 && booking.lectureStatus === 3;
+}
+
+// 可取消：仅未开始的讲座（与后端校验一致）
+function canCancel(booking) {
+  return booking.lectureStatus === 1;
 }
 
 // 打开评价对话框
@@ -161,7 +248,9 @@ function openEvaluate(booking) {
   evalForm.id = booking.evaluation?.id || null;
   evalForm.lectureId = booking.lectureId;
   evalForm.lectureTitle = booking.lectureTitle;
-  evalForm.score = Number(booking.evaluation?.score) || 5;
+  // 分数钳制到 1~5（历史/种子数据可能存在 0~10 制的越界分数）
+  const rawScore = Number(booking.evaluation?.score) || 0;
+  evalForm.score = rawScore ? Math.min(5, Math.max(1, Math.round(rawScore))) : 5;
   evalForm.content = booking.evaluation?.content || "";
   evaluateVisible.value = true;
 }
@@ -265,6 +354,64 @@ onMounted(loadBookings);
   font-weight: 800;
   line-height: 1.2;
   color: #333;
+}
+
+/* 左右布局：左侧筛选导航 + 右侧记录列表 */
+.record-layout {
+  display: flex;
+  gap: 40px;
+  align-items: flex-start;
+}
+
+.filter-side {
+  width: 180px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: sticky;
+  top: 100px;
+}
+
+.filter-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border: none;
+  background: transparent;
+  border-radius: 10px;
+  font-size: 15px;
+  color: #666;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s;
+  text-align: left;
+}
+
+.filter-item:hover {
+  background: #f7f7f7;
+  color: #333;
+}
+
+.filter-item.active {
+  background: #000;
+  color: #fff;
+  font-weight: 600;
+}
+
+.filter-count {
+  font-size: 13px;
+  color: #999;
+}
+
+.filter-item.active .filter-count {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.record-content {
+  flex: 1;
+  min-width: 0;
 }
 
 .booking-grid {
@@ -415,6 +562,13 @@ onMounted(loadBookings);
   color: #333;
 }
 
+.rate-text {
+  font-size: 13px;
+  color: #ff9900;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
 .eval-content-row {
   align-items: flex-start;
 }
@@ -424,6 +578,23 @@ onMounted(loadBookings);
 }
 
 @media (max-width: 768px) {
+  .record-layout {
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .filter-side {
+    width: 100%;
+    flex-direction: row;
+    position: static;
+  }
+
+  .filter-item {
+    flex: 1;
+    justify-content: center;
+    gap: 8px;
+  }
+
   .booking-grid {
     grid-template-columns: 1fr;
   }

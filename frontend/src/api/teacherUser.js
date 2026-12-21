@@ -64,13 +64,3 @@ export function fetchAllTeacherUsers(params) {
         params,
     });
 }
-
-// 导出教师列表
-export function exportTeacherList(params) {
-    return request({
-        url: "/teacher/export",
-        method: "get",
-        params,
-        responseType: "blob", // 关键：返回文件流
-    });
-}

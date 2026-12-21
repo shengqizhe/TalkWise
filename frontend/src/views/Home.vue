@@ -10,7 +10,7 @@
         <nav class="nav-center">
           <a class="nav-link active" @click.prevent>首页</a>
           <router-link class="nav-link" to="/login">讲座列表</router-link>
-          <router-link class="nav-link" to="/login">我的预约</router-link>
+          <router-link class="nav-link" to="/login">讲座记录</router-link>
           <router-link class="nav-link" to="/login">个人中心</router-link>
         </nav>
         <router-link to="/login" class="btn-login">登录</router-link>

@@ -1,6 +1,7 @@
 package com.example.lecture.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.example.lecture.dto.RegistrationExportDTO;
 import com.example.lecture.dto.RegistrationLectureDTO;
 import com.example.lecture.dto.RegistrationUserDTO;
 import com.example.lecture.entity.Registration;
@@ -41,10 +42,13 @@ public interface RegistrationService extends IService<Registration> {
     List<RegistrationLectureDTO> getUserRegistrations(Long userId, Integer status);
     
     /**
-     * 学生签到
+     * 学生签到（本人签到时校验与讲座地点的距离）
+     *
      * @param registrationId 报名记录ID
+     * @param latitude       签到人纬度（本人签到必传；教师代标记可不传，跳过距离校验）
+     * @param longitude      签到人经度
      */
-    void checkin(Long registrationId);
+    void checkin(Long registrationId, Double latitude, Double longitude);
     
     /**
      * 取消签到
@@ -57,4 +61,12 @@ public interface RegistrationService extends IService<Registration> {
      * @param lectureId 讲座ID
      */
     void resetCheckinStatusByLectureId(Long lectureId);
+
+    /**
+     * 导出讲座报名名单（仅讲座组织者/管理员）
+     * @param lectureId     讲座ID
+     * @param currentUserId 当前登录用户ID（用于权限校验）
+     * @return 导出数据列表
+     */
+    List<RegistrationExportDTO> getRegistrationExportList(Long lectureId, Long currentUserId);
 }

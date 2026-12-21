@@ -33,12 +33,6 @@ public interface UserMapper extends BaseMapper<User> {
     int deleteUserInterestTags(Long userId);
     
     /**
-     * 删除消息用户关联
-     */
-    @Delete("DELETE FROM message_user WHERE user_id = #{userId}")
-    int deleteMessageUser(Long userId);
-    
-    /**
      * 删除用户评价
      */
     @Delete("DELETE FROM evaluation WHERE user_id = #{userId}")
@@ -51,34 +45,16 @@ public interface UserMapper extends BaseMapper<User> {
     int deleteInteractions(Long userId);
     
     /**
-     * 删除用户签到记录
-     */
-    @Delete("DELETE FROM attendance WHERE user_id = #{userId}")
-    int deleteAttendances(Long userId);
-    
-    /**
      * 删除用户报名记录
      */
     @Delete("DELETE FROM registration WHERE user_id = #{userId}")
     int deleteRegistrations(Long userId);
     
     /**
-     * 删除用户推荐记录
-     */
-    @Delete("DELETE FROM recommendation_log WHERE user_id = #{userId}")
-    int deleteRecommendationLogs(Long userId);
-    
-    /**
      * 更新讲座组织者ID为null
      */
     @Update("UPDATE lecture SET organizer_id = NULL WHERE organizer_id = #{userId}")
     int updateLectureOrganizerId(Long userId);
-    
-    /**
-     * 更新消息发送者ID为null
-     */
-    @Update("UPDATE message SET sender_id = NULL WHERE sender_id = #{userId}")
-    int updateMessageSenderId(Long userId);
     
     /**
      * 物理删除用户

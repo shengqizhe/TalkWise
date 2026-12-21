@@ -6,6 +6,98 @@
 
 ---
 
+## 2026-12-21 · 补齐报名名单导出，清理前端死 API
+
+**新特性**
+- 教师端「学生预约与签到管理」页新增「导出名单」按钮：`GET /registration/export?lectureId=`，EasyExcel 生成报名名单 Excel（学号/姓名/系别/邮箱/手机号/报名状态/签到状态/报名时间），文件名带讲座标题。
+- 权限校验在 Service 层：仅讲座组织者或管理员可导出，其他人返回「导出失败：只有讲座组织者或管理员才能导出报名名单」。
+- 新增 `dto/RegistrationExportDTO`（`@ExcelProperty` 列头）与 `RegistrationService.getRegistrationExportList`。
+
+**变更**
+- 删除前端两个从未被调用的死 API：`api/studentUser.js` 的 `exportStudentList`、`api/teacherUser.js` 的 `exportTeacherList`（实际名单导出走前端 SheetJS 生成，后端 `/student/export`、`/teacher/export` 接口保留但前端已无调用方）。
+- `项目说明文档.md`「报名信息批量导出」描述由失实变为已实现。
+
+**影响**
+- ⚠️ 后端需重启生效。
+- 管理员端名单导出仍为前端 SheetJS 生成，与后端 EasyExcel 两套并存（后者无前端调用方），后续可统一。
+
+---
+
+## 2026-12-21 · 删除 lecture.recommend_score 字段，直接操作数据库清理全部死表
+
+**变更**
+- 数据库（localhost:3306/university_lecture_management，JDBC 直连执行）：DROP 5 张死表（`agent_task`、`attendance`、`message`、`message_user`、`recommendation_log`）+ `ALTER TABLE lecture DROP COLUMN recommend_score`；删除后库中剩 16 张在用表。
+- `Lecture` 实体删除 `recommendScore` 字段；`schema.sql` 删除该列定义；`data.sql` 两处讲座 INSERT 移除该列及对应值（§9 五条、§18 补充讲座全部行）。
+
+**影响**
+- ⚠️ 后端需重启：实体已变更，旧进程继续运行会因 SELECT 已删除列而报 SQL 错误。
+- 论文领域模型中「推荐分数」属性需同步移除。
+
+---
+
+## 2026-12-21 · 删除未使用的推荐记录表（recommendation_log）
+
+**变更**
+- 推荐功能从未落地：无推荐接口/Service，无任何业务代码读写该表（`UserMapper.deleteRecommendationLogs` 为死代码，已删除）；AI 助手的讲座推荐是 `searchLectures` 实时查询，不落库。
+- `schema.sql` 删除建表语句，「已有库升级语句」补充 `DROP TABLE`（注释形式）；`data.sql` 删除推荐记录种子数据（原 §17）；`项目说明文档.md` 移除「推荐算法：基于用户兴趣的智能推荐」的失实描述。
+
+**影响**
+- `lecture.recommend_score` 字段保留（属于讲座表列，未清理）；论文领域模型中「推荐记录」类需同步移除。
+- 已有数据库需手动执行 `DROP TABLE IF EXISTS recommendation_log`。
+
+---
+
+## 2026-12-21 · 签到方式改为定位签到（100 米范围校验），删除二维码/人脸识别设计
+
+**新特性**
+- 本人签到时后端强制校验定位：前端通过浏览器 Geolocation API 获取坐标并随签到请求提交，后端以 Haversine 公式计算与讲座地点（`location` 表经纬度）的距离，超出 `checkin.max-distance-meters`（默认 100 米，环境变量 `CHECKIN_MAX_DISTANCE_METERS` 可覆盖）拒绝签到并提示当前距离。
+- 教师端「标记签到」（代学生操作）不传坐标，跳过距离校验，老师不在现场也可代签。
+- 新增 `util/GeoUtil`（Haversine 距离）与 `utils/geolocation.js`（浏览器定位封装，拒绝授权/定位失败/超时均给可读提示并中断签到）。
+- 签到入口两处（「我的预约」列表 + 「讲座详情」页）均接入定位校验。
+
+**变更**
+- 项目说明文档：签到系统描述由「二维码签到、人脸识别签到」改为「定位签到（100 米范围校验）」；数据库设计移除 attendance 表条目，签到信息说明指向 registration 表签到字段。
+- 删除从未被业务代码使用的 `attendance` 独立签到表（含二维码/人脸识别字段）：schema.sql 建表语句、data.sql 种子数据、UserMapper 死方法 `deleteAttendances`；「已有库升级语句」补充 `DROP TABLE IF EXISTS attendance`。`attendance:view/create` 权限码保留（对应现签到功能）。
+
+**影响**
+- 学生签到必须允许浏览器定位（HTTPS 或 localhost 下 Geolocation 才可用）；未传坐标的本人签到请求会被拒绝。
+- 论文领域模型中「签到表/二维码/人脸识别」相关内容需同步改为定位签到方案。
+
+---
+
+## 2026-12-21 · 讲座详情页补齐学生签到入口
+
+**新特性**
+- 学生端「讲座详情」页新增签到按钮：已报名且讲座进行中时显示（绿色「签到」），签到成功后变为「已签到」禁用态；后端校验链与「我的预约」页签到完全一致（已确认报名 + 进行中 + 未重复签到，记录签到时间）。
+- 此前签到入口只在「我的预约」列表页，学生从列表点进详情后无处签到，本次补齐。
+- 实现：`StudentLectureDetail.vue` 从报名列表中定位当前用户记录（registrationId），复用 `checkinRegistration` API 与后端 `POST /registration/checkin`，前端无需新接口。
+
+**验证**
+- 前端 `npm run build` 通过；后端无改动。
+
+---
+
+## 2026-12-21 · 彻底删除未使用的消息表（message / message_user）
+
+**变更**
+- 领域模型中的「消息」「消息用户」两张表从未被业务代码使用（无实体/Mapper/Service/Controller；`UserMapper.deleteMessageUser`、`updateMessageSenderId` 为从未调用的死代码），实际通知链路为 WebSocket + 邮件直发，落库设计未落地。
+- `schema.sql`：删除两表建表语句，「已有库升级语句」补充 `DROP TABLE`（注释形式，按需执行）。
+- `data.sql`：删除消息/消息用户种子数据（原 §14/§15）与 `message:view`、`message:send` 权限码及全部 `role_permission` 关联（15/16）。
+- `UserMapper.java`：删除两个死方法。
+
+**影响**
+- 新装环境不再创建这两张表；已有库需手动执行 DROP 语句（不执行也不影响功能）。
+- 论文领域模型中的「消息」「消息用户」类及「推送至」关系需同步移除，权限表描述中删除 message:* 两项。
+
+---
+
+## 2026-12-21 · schema.sql 补删 agent_task 建表语句
+
+**修复**
+- 任务中心下线时 CHANGELOG 记录「`agent_task` 表已在 schema.sql 移除」，但建表语句（342-366 行）实际残留；本次补删，并在「已有库升级语句」块补充 `DROP TABLE IF EXISTS agent_task`（注释形式，按需执行）。
+
+---
+
 ## 2026-12-17 · 规划文档同步：移除已下线功能
 
 **变更**
@@ -28,6 +120,15 @@
 - 管理员导航「数据报表」「任务中心」两项消失；`/admin/tasks`、`/admin/report` 路由失效。
 - `agent_task` 表及其中历史任务数据被删除，不可恢复。
 - AI 助手评价分析不再产生后台任务与完成通知，统一在对话内直接返回报告。
+
+---
+
+## 2026-12-17 · 移除头像下拉菜单中的「个人信息」入口
+
+**变更**
+- 学生/教师顶栏（`layout/index.vue`）与管理员控制台（`AdminLayout.vue`）的头像下拉菜单移除「个人信息」项，仅保留「修改密码」「退出登录」。
+- 连带清理下拉项背后的个人信息弹窗及其脚本（头像上传、资料编辑表单等死代码）。
+- 学生/教师的资料编辑不受影响：顶部导航「个人中心」（`/student/profile`、`/teacher/profile`）页面保留。
 
 ---
 
