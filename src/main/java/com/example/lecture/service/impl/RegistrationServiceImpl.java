@@ -97,20 +97,22 @@ public class RegistrationServiceImpl extends ServiceImpl<RegistrationMapper, Reg
         }
 
         try {
-            // 检查是否存在已取消的报名记录
+            // 检查是否存在已取消或已归档为历史的报名记录
             Registration existingRegistration = lambdaQuery()
                 .eq(Registration::getUserId, userId)
                 .eq(Registration::getLectureId, lectureId)
-                .eq(Registration::getStatus, 2) // 状态为2表示已取消
+                .in(Registration::getStatus, 2, 3) // 2:已取消 3:历史报名（讲座恢复重新举办时归档）
                 .one();
 
             boolean saveSuccess = false;
 
             if (existingRegistration != null) {
-                // 如果存在已取消的记录，则更新状态为已报名
+                // 如果存在已取消/历史记录，则重新激活为已报名
                 existingRegistration.setStatus(1);
                 existingRegistration.setRegisterTime(LocalDateTime.now());
                 existingRegistration.setCancelTime(null);
+                existingRegistration.setCheckinStatus(0);
+                existingRegistration.setCheckinTime(null);
                 saveSuccess = updateById(existingRegistration);
             } else {
                 // 创建新的报名记录
@@ -478,41 +480,55 @@ public class RegistrationServiceImpl extends ServiceImpl<RegistrationMapper, Reg
             throw new ApiException("报名记录不存在");
         }
         
-        // 2. 检查报名状态
-        if (registration.getStatus() != 1) {
-            throw new ApiException("只有已确认报名的学生才能签到");
-        }
-        
-        // 3. 检查是否已签到
-        if (registration.getCheckinStatus() != null && registration.getCheckinStatus() == 1) {
-            throw new ApiException("您已经签到过了");
-        }
-        
-        // 4. 获取讲座信息并检查讲座状态
-        Lecture lecture = lectureService.getById(registration.getLectureId());
-        if (lecture == null) {
-            throw new ApiException("讲座不存在");
-        }
-        
-        // 5. 检查讲座是否正在进行中
-        if (lecture.getStatus() != 2) {
-            if (lecture.getStatus() == 1) {
-                throw new ApiException("讲座还未开始，无法签到");
-            } else if (lecture.getStatus() == 3) {
-                throw new ApiException("讲座已结束，无法签到");
-            } else {
-                throw new ApiException("当前讲座状态不允许签到");
-            }
-        }
-        
-        // 6. 定位签到校验：本人签到必须传入定位且距讲座地点不超过 max-distance-meters（默认 100 米）
-        //    教师代学生标记签到时不传坐标，跳过距离校验
+        // 2. 判断操作人身份：报名记录本人 → 学生签到；其他人 → 教师/管理员代签
         boolean selfCheckin;
         try {
             selfCheckin = registration.getUserId().equals(StpUtil.getLoginIdAsLong());
         } catch (Exception e) {
             selfCheckin = false;
         }
+        
+        // 3. 检查报名状态
+        if (registration.getStatus() != 1) {
+            throw new ApiException("只有已确认报名的学生才能签到");
+        }
+        
+        // 4. 检查是否已签到
+        if (registration.getCheckinStatus() != null && registration.getCheckinStatus() == 1) {
+            throw new ApiException("您已经签到过了");
+        }
+        
+        // 5. 获取讲座信息并检查讲座状态
+        Lecture lecture = lectureService.getById(registration.getLectureId());
+        if (lecture == null) {
+            throw new ApiException("讲座不存在");
+        }
+        
+        // 6. 讲座状态校验：
+        //    - 学生本人签到：仅讲座进行中(2)可签
+        //    - 教师/管理员代学生标记：讲座进行中(2)或已结束(3)均可，便于讲座结束后补录现场签到
+        if (selfCheckin) {
+            if (lecture.getStatus() != 2) {
+                if (lecture.getStatus() == 1) {
+                    throw new ApiException("讲座还未开始，无法签到");
+                } else if (lecture.getStatus() == 3) {
+                    throw new ApiException("讲座已结束，无法签到");
+                } else {
+                    throw new ApiException("当前讲座状态不允许签到");
+                }
+            }
+        } else {
+            if (lecture.getStatus() != 2 && lecture.getStatus() != 3) {
+                if (lecture.getStatus() == 1) {
+                    throw new ApiException("讲座还未开始，无法代学生签到");
+                } else {
+                    throw new ApiException("当前讲座状态不允许代学生签到");
+                }
+            }
+        }
+        
+        // 7. 定位签到校验：本人签到必须传入定位且距讲座地点不超过 max-distance-meters（默认 100 米）
+        //    教师代学生标记签到时不传坐标，跳过距离校验
         if (selfCheckin) {
             if (latitude == null || longitude == null) {
                 throw new ApiException("无法获取定位信息，请允许浏览器定位后重试");
@@ -529,7 +545,7 @@ public class RegistrationServiceImpl extends ServiceImpl<RegistrationMapper, Reg
             }
         }
 
-        // 7. 更新签到状态与签到时间
+        // 8. 更新签到状态与签到时间
         registration.setCheckinStatus(1);
         registration.setCheckinTime(LocalDateTime.now());
         boolean updateSuccess = updateById(registration);
@@ -558,15 +574,29 @@ public class RegistrationServiceImpl extends ServiceImpl<RegistrationMapper, Reg
             throw new ApiException("您还未签到，无法取消签到");
         }
         
-        // 4. 获取讲座信息并检查讲座状态
+        // 4. 获取讲座信息
         Lecture lecture = lectureService.getById(registration.getLectureId());
         if (lecture == null) {
             throw new ApiException("讲座不存在");
         }
         
-        // 5. 检查讲座是否正在进行中（只有进行中的讲座才能取消签到）
-        if (lecture.getStatus() != 2) {
-            throw new ApiException("只有正在进行中的讲座才能取消签到");
+        // 5. 讲座状态校验：
+        //    - 学生本人取消：仅讲座进行中(2)可操作
+        //    - 教师/管理员代取消：讲座进行中(2)或已结束(3)均可，与教师代签规则保持一致
+        boolean selfOperate;
+        try {
+            selfOperate = registration.getUserId().equals(StpUtil.getLoginIdAsLong());
+        } catch (Exception e) {
+            selfOperate = false;
+        }
+        if (selfOperate) {
+            if (lecture.getStatus() != 2) {
+                throw new ApiException("只有正在进行中的讲座才能取消签到");
+            }
+        } else {
+            if (lecture.getStatus() != 2 && lecture.getStatus() != 3) {
+                throw new ApiException("只有正在进行中或已结束的讲座才能取消签到");
+            }
         }
         
         // 6. 更新签到状态为未签到，并清空签到时间
@@ -612,6 +642,25 @@ public class RegistrationServiceImpl extends ServiceImpl<RegistrationMapper, Reg
          }
          
          log.info("讲座[{}]已重置{}条报名记录的签到状态", lectureId, resetCount);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resetCheckinByLecture(Long lectureId, Long operatorId) {
+        // 1. 检查讲座是否存在
+        Lecture lecture = lectureService.getById(lectureId);
+        if (lecture == null) {
+            throw new ApiException(ResultCode.LECTURE_NOT_EXIST);
+        }
+
+        // 2. 权限校验：仅讲座组织者或管理员可重置
+        boolean admin = hasRoleLike(operatorId, "admin");
+        if (!admin && !operatorId.equals(lecture.getOrganizerId())) {
+            throw new ApiException("只有讲座组织者或管理员才能重置签到状态");
+        }
+
+        // 3. 执行重置
+        resetCheckinStatusByLectureId(lectureId);
     }
 
     // ==================== 导出 ====================

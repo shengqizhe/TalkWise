@@ -66,7 +66,7 @@ public class RegistrationLectureDTO {
     private LocalDateTime cancelTime;
     
     /**
-     * 状态(1:已报名 2:已取消)
+     * 状态(1:已报名 2:已取消 3:历史报名——讲座恢复重新举办时归档)
      */
     private Integer status;
     

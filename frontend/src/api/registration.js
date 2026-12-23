@@ -77,6 +77,14 @@ export function cancelCheckin(registrationId) {
   });
 }
 
+// 按讲座整体重置签到状态（仅讲座组织者/管理员）
+export function resetCheckin(lectureId) {
+  return request({
+    url: `/registration/reset-checkin/${lectureId}`,
+    method: "post",
+  });
+}
+
 // 导出讲座报名名单（返回 Blob 文件流；仅讲座组织者/管理员）
 export function exportRegistrationList(lectureId) {
   return request({

@@ -36,11 +36,18 @@
               <div class="card-bottom">
                 <div class="bottom-left">
                   <button class="btn-status" @click="viewDetail(booking)">
-                    {{ statusText(booking.lectureStatus) }}
+                    {{ recordLabel(booking) }}
                   </button>
                   <span v-if="booking.checkinStatus === 1" class="checkin-badge">✓ 已签到</span>
                 </div>
                 <div class="bottom-right">
+                  <button
+                    v-if="canReregister(booking)"
+                    class="btn-primary-sm"
+                    @click="handleReregister(booking)"
+                  >
+                    再次报名
+                  </button>
                   <button v-if="canCheckin(booking)" class="btn-primary-sm" @click="handleCheckin(booking)">
                     签到
                   </button>
@@ -92,6 +99,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { useUserStore } from "../../stores/user";
 import {
   getUserRegistrations,
+  registerLecture,
   cancelRegistration,
   checkinRegistration,
   cancelCheckin,
@@ -113,6 +121,42 @@ const activeFilter = ref("all");
 // 讲座状态：1:未开始 2:进行中 3:已结束 4:已取消
 function statusText(lectureStatus) {
   return { 1: "未开始", 2: "进行中", 3: "已结束", 4: "已取消" }[lectureStatus] || "未开始";
+}
+
+// 历史报名（status=3，讲座恢复重新举办时归档）的展示规则：
+// 讲座已结束 → 显示「已结束」；讲座恢复并重新发布（未开始 + 已发布）→ 显示「可再次报名」
+function recordLabel(booking) {
+  if (booking.status === 3) {
+    return canReregister(booking) ? "可再次报名" : "已结束";
+  }
+  return statusText(booking.lectureStatus);
+}
+
+// 是否为历史报名记录
+function isHistory(booking) {
+  return booking.status === 3;
+}
+
+// 历史记录可再次报名：讲座已恢复为未开始且已重新发布
+function canReregister(booking) {
+  return isHistory(booking) && booking.lectureStatus === 1 && booking.publishStatus === 1;
+}
+
+// 再次报名（重新激活历史报名记录）
+async function handleReregister(booking) {
+  try {
+    const res = await registerLecture(userStore.userInfo.id, booking.lectureId);
+    if (res.code === 200) {
+      ElMessage.success("报名成功");
+      booking.status = 1;
+      booking.registerTime = new Date().toISOString();
+    } else {
+      ElMessage.error(res.message || "报名失败");
+    }
+  } catch (error) {
+    // 失败原因已由 request.js 响应拦截器统一弹出
+    console.error("再次报名失败:", error);
+  }
 }
 
 // 是否已结束（已结束才归入"已结束"筛选，其余归入"未开始"）
@@ -170,24 +214,28 @@ async function loadBookings() {
   if (!userStore.userInfo?.id) return;
   try {
     const [regRes, evalRes] = await Promise.all([
-      getUserRegistrations(userStore.userInfo.id, 1),
+      // 不传 status 拉取全部报名记录：status=1 已报名 + status=3 历史报名（讲座恢复重新举办时归档）
+      getUserRegistrations(userStore.userInfo.id),
       getEvaluationsByUserId(userStore.userInfo.id).catch(() => ({ data: [] })),
     ]);
     const evalMap = {};
     (evalRes.data || []).forEach((ev) => {
       evalMap[ev.lectureId] = ev;
     });
-    bookings.value = (regRes.data || []).map((item) => ({
-      ...item,
-      evaluation: evalMap[item.lectureId] || null,
-    }));
+    // 学生主动取消的记录（status=2）不展示，保持原有行为；历史报名（status=3）作为讲座历史记录展示
+    bookings.value = (regRes.data || [])
+      .filter((item) => item.status !== 2)
+      .map((item) => ({
+        ...item,
+        evaluation: evalMap[item.lectureId] || null,
+      }));
   } catch (error) {
     console.error("加载讲座记录失败:", error);
     ElMessage.error("加载讲座记录失败");
   }
 }
 
-// 状态圆点颜色：已报名绿 / 已取消灰（后端 status：1已报名 2已取消）
+// 状态圆点颜色：已报名绿 / 已取消、历史报名灰（后端 status：1已报名 2已取消 3历史报名）
 function dotColor(status) {
   return status === 1 ? "#52c41a" : "#999";
 }
@@ -238,9 +286,9 @@ function canEvaluate(booking) {
   return booking.status === 1 && booking.lectureStatus === 3;
 }
 
-// 可取消：仅未开始的讲座（与后端校验一致）
+// 可取消：仅未开始的讲座（且当前是有效报名，历史记录不能取消）
 function canCancel(booking) {
-  return booking.lectureStatus === 1;
+  return booking.status === 1 && booking.lectureStatus === 1;
 }
 
 // 打开评价对话框

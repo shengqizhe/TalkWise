@@ -115,4 +115,13 @@ public class RegistrationController {
         registrationService.cancelCheckin(registrationId);
         return Result.success();
     }
+
+    @Operation(summary = "按讲座整体重置签到状态（仅讲座组织者/管理员）")
+    @PostMapping("/reset-checkin/{lectureId}")
+    public Result<Void> resetCheckin(
+            @Parameter(description = "讲座ID") @PathVariable Long lectureId) {
+        Long operatorId = StpUtil.getLoginIdAsLong();
+        registrationService.resetCheckinByLecture(lectureId, operatorId);
+        return Result.success();
+    }
 }

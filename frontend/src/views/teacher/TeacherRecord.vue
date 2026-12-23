@@ -14,6 +14,7 @@
               <th>地点</th>
               <th>预约人数</th>
               <th>实际签到</th>
+              <th>签到率</th>
               <th>操作</th>
             </tr>
           </thead>
@@ -27,6 +28,13 @@
                 {{
                   (lecture.registrations || []).filter((r) => r.checkinStatus === 1)
                     .length
+                }}
+              </td>
+              <td>
+                {{
+                  checkinRate(lecture) === null
+                    ? "-"
+                    : checkinRate(lecture) + "%"
                 }}
               </td>
               <td>
@@ -104,6 +112,14 @@ async function loadData() {
 function locationName(id) {
   const loc = locations.value.find((l) => l.id === id);
   return loc ? loc.name : "未设置";
+}
+
+// 签到率（已签到/有效预约），无预约时返回 null 显示 "-"
+function checkinRate(lecture) {
+  const regs = (lecture.registrations || []).filter((r) => r.status === 1);
+  if (regs.length === 0) return null;
+  const signed = regs.filter((r) => r.checkinStatus === 1).length;
+  return Math.round((signed / regs.length) * 100);
 }
 
 function formatFull(dateString) {

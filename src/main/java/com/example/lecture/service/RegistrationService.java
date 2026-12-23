@@ -63,6 +63,13 @@ public interface RegistrationService extends IService<Registration> {
     void resetCheckinStatusByLectureId(Long lectureId);
 
     /**
+     * 按讲座整体重置签到状态（仅讲座组织者/管理员）
+     * @param lectureId    讲座ID
+     * @param operatorId   操作人ID（用于权限校验）
+     */
+    void resetCheckinByLecture(Long lectureId, Long operatorId);
+
+    /**
      * 导出讲座报名名单（仅讲座组织者/管理员）
      * @param lectureId     讲座ID
      * @param currentUserId 当前登录用户ID（用于权限校验）

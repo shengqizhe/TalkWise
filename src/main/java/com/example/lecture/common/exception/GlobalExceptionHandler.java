@@ -53,7 +53,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public Result<Void> handleApiException(ApiException e) {
         e.printStackTrace();
-        return Result.failed(e.getResultCode());
+        // 保留异常携带的真实原因（如「讲座已结束，无法签到」），避免统一显示为「操作失败」
+        return Result.failed(e.getResultCode(), e.getMessage());
     }
     
     /**

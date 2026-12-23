@@ -178,7 +178,7 @@ CREATE TABLE IF NOT EXISTS `registration` (
      `lecture_id` BIGINT NOT NULL COMMENT '讲座ID',
      `register_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '报名时间',
      `cancel_time` DATETIME DEFAULT NULL COMMENT '取消时间',
-     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态(1:已报名 2:已取消)',
+     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态(1:已报名 2:已取消 3:历史报名-讲座恢复重新举办时归档)',
      `checkin_status` TINYINT NOT NULL DEFAULT 0 COMMENT '签到状态(0:未签到 1:已签到)',
      `checkin_time` DATETIME DEFAULT NULL COMMENT '签到时间',
      `recommend_reason` VARCHAR(500) DEFAULT NULL COMMENT '推荐理由(AI生成)',

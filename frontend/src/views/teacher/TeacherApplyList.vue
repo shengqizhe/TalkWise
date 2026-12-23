@@ -14,6 +14,17 @@
         <button class="btn-export" :disabled="!selectedId" @click="handleExport">
           导出名单
         </button>
+        <button
+          class="btn-outline reset-btn"
+          :disabled="!selectedId || loading"
+          @click="handleResetCheckin"
+        >
+          重置签到
+        </button>
+        <span v-if="selectedId" class="checkin-stats">
+          预约 {{ registrations.length }} 人 · 已签到 {{ signedCount }} 人 · 签到率
+          {{ checkinRate }}%
+        </span>
       </div>
 
       <div class="table-wrap">
@@ -64,15 +75,16 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from "vue";
+import { onMounted, ref, computed, watch } from "vue";
 import { useRoute } from "vue-router";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { useUserStore } from "../../stores/user";
 import { getLecturePage } from "../../api/lecture";
 import {
   getLectureRegistrations,
   checkinRegistration,
   cancelCheckin,
+  resetCheckin,
   exportRegistrationList,
 } from "../../api/registration";
 
@@ -129,6 +141,41 @@ async function loadRegistrations(lectureId) {
 
 watch(selectedId, (val) => loadRegistrations(val));
 
+// 签到统计（本地计算）
+const signedCount = computed(
+  () => registrations.value.filter((r) => r.checkinStatus === 1).length,
+);
+const checkinRate = computed(() => {
+  const total = registrations.value.length;
+  return total === 0 ? 0 : Math.round((signedCount.value / total) * 100);
+});
+
+// 按讲座整体重置签到状态
+async function handleResetCheckin() {
+  if (!selectedId.value) return;
+  try {
+    await ElMessageBox.confirm(
+      "确定要重置该讲座所有学生的签到状态吗？该操作会将已签到记录全部清空。",
+      "重置签到",
+      { confirmButtonText: "确定重置", cancelButtonText: "取消", type: "warning" },
+    );
+  } catch {
+    return; // 用户取消
+  }
+  try {
+    const res = await resetCheckin(selectedId.value);
+    if (res.code === 200) {
+      ElMessage.success("已重置该讲座的签到状态");
+      await loadRegistrations(selectedId.value);
+    } else {
+      ElMessage.error(res.message || "重置失败");
+    }
+  } catch (error) {
+    // 失败原因已由 request.js 响应拦截器统一弹出（如「只有讲座组织者或管理员才能重置签到状态」），此处不再重复提示
+    console.error("重置签到失败:", error);
+  }
+}
+
 // 签到 / 取消签到
 async function handleCheckin(reg, doCheckin) {
   const action = doCheckin ? checkinRegistration : cancelCheckin;
@@ -142,8 +189,8 @@ async function handleCheckin(reg, doCheckin) {
       ElMessage.error(res.message || "操作失败");
     }
   } catch (error) {
+    // 失败原因已由 request.js 响应拦截器统一弹出（如「讲座还未开始，无法代学生签到」），此处不再重复提示
     console.error("签到操作失败:", error);
-    ElMessage.error("操作失败，请重试");
   }
 }
 
@@ -232,6 +279,16 @@ onMounted(loadLectures);
 .btn-export:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.reset-btn {
+  padding: 10px 18px;
+}
+
+.checkin-stats {
+  margin-left: auto;
+  font-size: 14px;
+  color: #666;
 }
 
 .lecture-select {

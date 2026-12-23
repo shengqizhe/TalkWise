@@ -10,6 +10,7 @@ import com.example.lecture.common.exception.ApiException;
 import com.example.lecture.entity.Lecture;
 import com.example.lecture.entity.LectureCategory;
 import com.example.lecture.entity.Location;
+import com.example.lecture.entity.Registration;
 import com.example.lecture.mapper.LectureMapper;
 import com.example.lecture.service.LectureCategoryService;
 import com.example.lecture.service.LectureService;
@@ -267,7 +268,10 @@ public class LectureServiceImpl extends ServiceImpl<LectureMapper, Lecture> impl
             // 如果从已结束状态恢复到未开始状态，重置所有报名的签到状态
             if (currentStatus == 3) {
                 resetRegistrationCheckinStatus(id);
-                log.info("讲座[{}]从已结束状态恢复到未开始状态，已重置所有报名的签到状态", lecture.getTitle());
+                // 将上一轮的有效报名归档为历史记录(3)：
+                // 教师端预约名单清空（新一轮从零开始报名）；学生端保留该讲座的历史记录，重新发布后可再次报名
+                archiveActiveRegistrations(id);
+                log.info("讲座[{}]从已结束状态恢复到未开始状态，已重置签到并归档上一轮报名", lecture.getTitle());
             }
         } else if (status == 2) {
             // 开始讲座 - 只有未开始(1)的讲座才能变为进行中(2)
@@ -661,6 +665,33 @@ public class LectureServiceImpl extends ServiceImpl<LectureMapper, Lecture> impl
         } catch (Exception e) {
             log.error("重置讲座[{}]的报名签到状态失败：", lectureId, e);
             throw new ApiException("重置报名签到状态失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 将讲座当前的有效报名（status=1）归档为历史记录（status=3）。
+     * 在讲座从「已结束」恢复为「未开始」重新举办时调用：
+     * - 教师端预约名单只显示 status=1，归档后名单为空，学生需重新报名进入新一轮；
+     * - 学生端通过 getUserRegistrations 拉取全部状态，历史记录（status=3）仍可见；
+     *   讲座重新发布后（status=1 且 publish_status=1）学生端显示「可再次报名」。
+     *
+     * @param lectureId 讲座ID
+     */
+    private void archiveActiveRegistrations(Long lectureId) {
+        try {
+            boolean archived = registrationService.update(new LambdaUpdateWrapper<Registration>()
+                    .eq(Registration::getLectureId, lectureId)
+                    .eq(Registration::getStatus, 1)
+                    .set(Registration::getStatus, 3)
+                    .set(Registration::getCancelTime, LocalDateTime.now()));
+            // 本轮有效报名已清空，报名人数归零，等待新一轮报名
+            update(new LambdaUpdateWrapper<Lecture>()
+                    .eq(Lecture::getId, lectureId)
+                    .set(Lecture::getRegisteredCount, 0));
+            log.info("讲座[{}]上一轮有效报名已归档为历史记录，报名人数已清零（更新成功={}）", lectureId, archived);
+        } catch (Exception e) {
+            log.error("归档讲座[{}]上一轮报名失败：", lectureId, e);
+            throw new ApiException("归档上一轮报名失败: " + e.getMessage());
         }
     }
     
