@@ -50,7 +50,13 @@
                   >
                     下架
                   </button>
-                  <button class="btn-off" @click="deleteLecture(row)">删除</button>
+                  <button
+                    v-if="row.status !== 2 && row.status !== 4 && (row.status === 3 || new Date(row.lectureTime) > new Date())"
+                    class="btn-off"
+                    @click="deleteLecture(row)"
+                  >
+                    删除
+                  </button>
                 </div>
               </td>
             </tr>
@@ -66,6 +72,7 @@
     <el-dialog 
       v-model="lectureDialogVisible" 
       :title="dialogType === 'create' ? '创建讲座' : '编辑讲座'" 
+      @closed="handleDialogClosed"
       width="600px"
     >
       <el-form ref="lectureFormRef" :model="lectureForm" :rules="lectureRules" label-width="100px">
@@ -811,6 +818,13 @@ async function restoreLecture() {
 }
 
 // 重置表单
+// 对话框关闭后清除表单校验状态，避免残留的红色错误提示在下次打开时显示
+function handleDialogClosed() {
+  nextTick(() => {
+    lectureFormRef.value?.clearValidate();
+  });
+}
+
 function resetForm() {
   lectureForm.id = undefined;
   lectureForm.title = '';

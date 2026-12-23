@@ -219,8 +219,17 @@ public class LectureServiceImpl extends ServiceImpl<LectureMapper, Lecture> impl
         }
         
         // 检查讲座状态
-        if (lecture.getStatus() == 3 || lecture.getStatus() == 4) {
-            throw new ApiException("讲座已结束或已取消");
+        if (lecture.getStatus() == 4) {
+            throw new ApiException("讲座已取消，不能删除");
+        }
+
+        // 已开始的讲座不能被删除（进行中，或开始时间已过但状态尚未更新）；已结束(3)的讲座允许删除
+        boolean started = lecture.getStatus() == 2
+                || (lecture.getStatus() != 3
+                    && lecture.getLectureTime() != null
+                    && lecture.getLectureTime().isBefore(LocalDateTime.now()));
+        if (started) {
+            throw new ApiException("讲座已开始，不能删除");
         }
         
         // 更新讲座状态

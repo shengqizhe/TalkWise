@@ -44,3 +44,12 @@ frontend/dist/
 ### 本地工具生成文件（个人工作记录，不提交） ###
 .workbuddy/
 .zcode/
+
+### 运行日志与临时文件（体积大/易变动，不提交） ###
+logs/
+dbdump.txt
+bishe/bishe.asta.lock
+bishe/~$*
+bishe/~WRL*
+~$*.docx
+*.tmp
