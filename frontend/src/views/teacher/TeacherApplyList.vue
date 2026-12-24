@@ -202,6 +202,13 @@ async function handleExport() {
   }
   try {
     const blob = await exportRegistrationList(selectedId.value);
+    // 业务失败时（权限不足、讲座不存在等）后端返回 HTTP 200 + text/plain 错误文本，
+    // 不能当成 Excel 下载，需读出内容弹错误提示
+    if (blob && blob.type && blob.type.includes("text/plain")) {
+      const text = await blob.text();
+      ElMessage.error(text.replace(/^导出失败：?/, "") || "导出失败，请稍后重试");
+      return;
+    }
     const lecture = lectures.value.find((l) => l.id === selectedId.value);
     const url = URL.createObjectURL(
       new Blob([blob], { type: "application/vnd.ms-excel" })

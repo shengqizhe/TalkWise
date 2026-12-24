@@ -67,6 +67,23 @@ export function updateLecturePublishStatus(id, publishStatus) {
   });
 }
 
+// 管理员审核讲座（通过/驳回）
+export function auditLecture(id, pass, reason) {
+  return request({
+    url: `/lecture/audit/${id}`,
+    method: "put",
+    params: { pass, reason },
+  });
+}
+
+// 教师重新提交审核（已驳回 -> 待审核）
+export function resubmitLectureAudit(id) {
+  return request({
+    url: `/lecture/audit/resubmit/${id}`,
+    method: "put",
+  });
+}
+
 // 获取教师的讲座列表
 export function getTeacherLectures(teacherId, params) {
   return request({

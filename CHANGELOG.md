@@ -6,6 +6,75 @@
 
 ---
 
+## 2026-12-24 · 下线权限设置功能（不影响用户管理）
+
+**变更**
+- 删除前端权限设置页与菜单：`views/role/RoleManagement.vue`、`api/permission.js`、`api/role.js`、路由 `/admin/permission`、AdminLayout「更多」中的「权限设置」入口。
+- 删除后端权限/角色管理接口：`PermissionController`、`RoleController`、`PermissionService(+Impl)`、`PermissionMapper`、`RolePermissionMapper`、`Permission` 与 `RolePermission` 实体；`RoleService` 中仅角色管理接口使用的 `assignUserRoles`/`removeUserRoles` 一并移除。
+- `StpInterfaceImpl` 权限码数据源改为恒返回空列表：应用鉴权仅使用 `@SaCheckRole`（全项目无 `@SaCheckPermission`），Sa-Token 拦截器与角色链路不受影响。
+- 保留 `RoleService`、`UserRoleService`、`Role`、`UserRole`：登录鉴权（getRoleList）、用户管理的「设为老师」、注册、AI 助手角色判断等链路仍依赖。
+
+**验证**
+- ⚠️ 后端已重启；`/permission/list`、`/role/list` 返回 404（接口已下线），统一用户管理列表、导入学生、「设为老师」（学号S→工号T+教师角色）实测正常，测试数据已清理。
+
+**数据库**
+- `permission`、`role_permission` 两表自此无任何代码引用（可保留备查或 DROP）；`interaction`、`interest_tag`、`user_interest_tag` 三表本就无业务读写（详见同名分析）。
+
+---
+
+## 2026-12-24 · 用户管理与讲师管理合并为统一「用户管理」
+
+**新特性**
+- 管理端新增统一「用户管理」页（`/admin/user`，`views/admin/UserAdmin.vue`）：页内「学生用户 / 教师用户」双 Tab 切换，搜索（关键字+系别）、新增教师、名单导入（`ExcelImporter` 按角色提交）、三种名单导出（当前页/全部/选中）、模板下载、编辑（共用弹窗）、删除全部共用一套逻辑；按角色区分操作（学生：「设为老师」；教师：「重置密码」）与列标签（学号 / 教师编号）。
+- 后端三个重复 Controller 合并为一个 `UserAdminController`（`/admin-user`，类级 `@SaCheckRole("admin")`）：`list`/`all`（`role` 参数区分角色，关键字搜用户名/姓名/学号工号）、`add`（工号留空按角色前缀 T/S 自动生成）、`update`（不更新密码）、`delete`（逻辑删除用户+移除角色关联）、`reset-password/{id}`、`set-teacher/{id}`（学号S前缀转T、角色切换）、`import-json?role=`（统一导入：手机号校验查重、学号工号查重、用户名查重、系别名称/ID 解析、默认密码123456、按角色绑定角色）。
+- 删除旧接口与旧代码：`StudentController`、`StudentUserController`、`TeacherController`（`/student/list|update|delete|setTeacher|all|import|export|import-json`、`/teacher/list|add|update|delete|resetPassword|all|export|import|import-json`）整体下线，其中 `/student/export`、`/teacher/export`、`/student/import`、`/teacher/import` 为前端从未调用的死接口（前端导出走 SheetJS 客户端生成、导入走 import-json）。
+- 新增 `api/userAdmin.js` 统一 API 层；`AdminDashboard.vue` 的学生/教师人数统计改用 `fetchUserPage`（原调用传 `current` 参数后端按 `page` 解析，顺带修正）。
+
+**变更**
+- 路由：`/admin/student-user`、`/admin/teacher-user` 保留为重定向（教师跳转携带 `?role=teacher` 直达教师 Tab），`AdminLayout` 顶栏与通用布局管理端菜单合并为单项「用户管理」。
+- 旧文件删除：`StudentUser.vue`、`TeacherUser.vue`、`api/studentUser.js`、`api/teacherUser.js`。
+- 统一导入在学生分支补充了用户名查重（原学生导入未校验用户名重复），导入接口返回结构保持裸 Map 以兼容 `ExcelImporter`。
+
+**影响**
+- ⚠️ 后端需重启生效（已重启）；数据库无结构变更。
+- 已通过 API 实测：按角色列表/关键字搜索、教师 token 访问 403、新增教师（自动工号）、重置密码后默认密码可登录、更新、按角色导入、设为老师（学号S→工号T+用户名同步+角色切换）、删除，测试数据已清理。
+
+---
+
+## 2026-12-24 · 驳回改为标记状态：教师可「审核申请」重新提交，不删除讲座
+
+**变更**
+- 管理员「驳回」不再取消删除讲座：`audit_status` 新增取值 `3=已驳回`（实体常量 `AUDIT_REJECTED`、schema/migration 注释同步更新并已执行），`auditLecture(pass=false)` 改为将讲座标记为「已驳回」，原讲座数据保留（`cancel` 不再被驳回流程调用）。
+- 新增接口 `PUT /lecture/audit/resubmit/{id}`（`resubmitAudit`，仅讲座组织者或管理员，`requireOwnedLecture` 校验归属）：只有「已驳回」且未结束/未取消的讲座可重新提交，提交后回到「待审核(1)」重新进入管理员审核列表。
+- 教师端「我的讲座」：状态列新增「已驳回」红色标签；操作列对已驳回讲座新增「审核申请」按钮（二次确认后重新提交）；编辑对话框对已驳回讲座显示红色提示，引导使用「审核申请」。
+- 管理员端「讲座审核与发布」：状态列新增「已驳回」，筛选下拉新增「已驳回」选项；工作台与审核页驳回确认文案改为「讲座将标记为已驳回，教师可修改后重新提交审核」。
+- 已驳回讲座不可发布（`canPublish` 仅放行审核状态 2/历史 0），「审核申请」按钮仅在 `auditStatus=3 且 status=1` 时显示。
+
+**影响**
+- ⚠️ 后端需重启生效；数据库仅需更新字段注释（已执行）。
+- 完整闭环演示：创建 → 待审核 → 驳回（保留讲座）→ 教师「审核申请」→ 待审核 → 通过 → 草稿 → 发布。
+
+---
+
+## 2026-12-24 · 讲座审核流上线：教师创建即待审核，管理员通过后转草稿
+
+**新特性**
+- 讲座新增审核维度：`lecture` 表新增 `audit_status` 字段（0=无需审核(历史数据,视为已通过) 1=待审核 2=审核通过），实体、schema.sql 同步更新；存量库迁移脚本见 `src/main/resources/db/migration_20261224_add_audit_status.sql`（已在本机库执行：新增字段并将 21 场已发布讲座标记为审核通过）。
+- 审核状态机：教师创建讲座（含 AI 助手确认创建）默认进入「待审核」（`audit_status=1`）；管理员「通过」后变为「审核通过(未发布/草稿)」，由教师自行发布；管理员「驳回」则取消并删除讲座（沿用原 `cancel` 逻辑，`reason="管理员驳回"`）。
+- 新增接口 `PUT /lecture/audit/{id}?pass=&reason=`（`@SaCheckRole("admin")` 仅管理员可调），驳回原因由 `LectureController` 透传。
+- 发布门槛：`updatePublishStatus` / `updatePublishStatusByOwner` 在发布(0→1)时校验审核状态，待审核讲座报「讲座待审核，审核通过后才能发布」；「开始讲座」(`updateStatus`→2) 同步拦截待审核讲座，杜绝经状态接口自动置为已发布绕过审核。
+
+**变更**
+- `LectureServiceImpl.update()` 改为字段白名单更新（标题/摘要/内容/宣传图/主讲人/分类/地点/时间/时长/容量），发布状态、审核状态、组织者、报名数不再受请求体影响，堵住编辑接口绕过审核直接发布的漏洞。
+- 管理员端「讲座审核与发布」页与工作台「待审核」统计/列表改按 `audit_status=1` 判定（原先以"未发布"冒充待审核）；状态列区分「待审核 / 已发布 / 已通过(未发布) / 未发布 / 已结束」，「未发布」筛选排除待审核。
+- 教师端「我的讲座」状态列新增「待审核」标签；「发布」按钮仅对审核通过(或历史数据)的草稿显示；编辑对话框的「发布状态」开关替换为审核状态提示（发布/下架统一走列表按钮），编辑已结束讲座强制已发布的前端逻辑随白名单更新失效移除。
+
+**影响**
+- ⚠️ 后端需重启生效；数据库需执行迁移脚本（已执行）。
+- 待审核讲座对学生端不可见（学生端仅展示 `publish_status=1`），AI 助手「发布讲座」意图在待审核期间会被拦截并提示原因。
+
+---
+
 ## 2026-12-23 · 签到失败原因可见化，补齐按讲座重置签到与签到率
 
 **新特性**

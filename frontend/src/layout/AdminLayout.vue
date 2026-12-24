@@ -102,8 +102,7 @@ const userStore = useUserStore();
 const topMenus = [
   { label: "仪表盘", path: "/admin/dashboard" },
   { label: "讲座审核", path: "/admin/audit" },
-  { label: "用户管理", path: "/admin/student-user" },
-  { label: "讲师管理", path: "/admin/teacher-user" },
+  { label: "用户管理", path: "/admin/user" },
 ];
 
 // 低频功能：从「更多」下拉进入，去掉原有的 emoji 图标
@@ -113,7 +112,6 @@ const moreMenus = [
   { label: "系别管理", path: "/admin/department" },
   { label: "学校画像", path: "/admin/school-profile" },
   { label: "系统通知", path: "/admin/notice" },
-  { label: "权限设置", path: "/admin/permission" },
 ];
 
 function isActive(path) {

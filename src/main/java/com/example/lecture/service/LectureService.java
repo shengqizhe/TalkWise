@@ -63,7 +63,21 @@ public interface LectureService extends IService<Lecture> {
      * 更新讲座发布状态
      */
     void updatePublishStatus(Long id, Integer publishStatus);
-    
+
+    /**
+     * 管理员审核讲座：通过(将待审核置为审核通过/草稿)或驳回(标记为已驳回，不删除讲座)
+     *
+     * @param id      讲座ID
+     * @param pass    true=通过，false=驳回
+     * @param reason  驳回原因（驳回时使用）
+     */
+    void auditLecture(Long id, boolean pass, String reason);
+
+    /**
+     * 教师重新提交审核：已驳回 -> 待审核（仅讲座组织者或管理员）
+     */
+    void resubmitAudit(Long lectureId, Long actorId, boolean admin);
+
     /**
      * 更新报名人数
      */

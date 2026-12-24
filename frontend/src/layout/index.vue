@@ -91,8 +91,7 @@ const userRole = computed(() =>
 const MENUS = {
   admin: [
     { label: "仪表板", to: "/admin/dashboard" },
-    { label: "学生用户", to: "/admin/student-user" },
-    { label: "教师用户", to: "/admin/teacher-user" },
+    { label: "用户管理", to: "/admin/user" },
     { label: "地点管理", to: "/admin/location" },
     { label: "系别管理", to: "/admin/department" },
   ],

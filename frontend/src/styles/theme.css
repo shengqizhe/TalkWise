@@ -250,6 +250,11 @@ a {
   color: #999;
 }
 
+.adm-tag-red {
+  color: #e5484d;
+  font-weight: 500;
+}
+
 .adm-empty {
   text-align: center;
   color: #999;

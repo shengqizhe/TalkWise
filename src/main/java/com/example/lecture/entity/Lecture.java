@@ -102,6 +102,20 @@ public class Lecture {
      * 发布状态(0:未发布 1:已发布)
      */
     private Integer publishStatus;
+
+    /**
+     * 审核状态(0:无需审核(历史数据,视为已通过) 1:待审核 2:审核通过 3:已驳回)
+     */
+    private Integer auditStatus;
+
+    /** 审核状态常量：无需审核（历史数据，视为已通过） */
+    public static final int AUDIT_NONE = 0;
+    /** 审核状态常量：待审核 */
+    public static final int AUDIT_PENDING = 1;
+    /** 审核状态常量：审核通过 */
+    public static final int AUDIT_APPROVED = 2;
+    /** 审核状态常量：已驳回 */
+    public static final int AUDIT_REJECTED = 3;
     
     /**
      * 是否删除(0:未删除 1:已删除)

@@ -106,7 +106,7 @@ public class LectureServiceImpl extends ServiceImpl<LectureMapper, Lecture> impl
         lecture.setStatus(1);
         lecture.setRegisteredCount(0);
         lecture.setPublishStatus(0); // 默认为未发布状态
-        
+        lecture.setAuditStatus(Lecture.AUDIT_PENDING); // 新建讲座默认进入待审核
         // 保存讲座
         save(lecture);
     }
@@ -124,9 +124,21 @@ public class LectureServiceImpl extends ServiceImpl<LectureMapper, Lecture> impl
         if (existLecture.getStatus() == 3 || existLecture.getStatus() == 4) {
             throw new ApiException("讲座已结束或已取消，无法修改");
         }
-        
-        // 更新讲座
-        updateById(lecture);
+
+        // 字段白名单更新：审核状态、发布状态不受请求影响
+        LambdaUpdateWrapper<Lecture> update = new LambdaUpdateWrapper<Lecture>()
+                .eq(Lecture::getId, lecture.getId())
+                .set(lecture.getTitle() != null, Lecture::getTitle, lecture.getTitle())
+                .set(lecture.getSummary() != null, Lecture::getSummary, lecture.getSummary())
+                .set(lecture.getContent() != null, Lecture::getContent, lecture.getContent())
+                .set(lecture.getPromotionContent() != null, Lecture::getPromotionContent, lecture.getPromotionContent())
+                .set(lecture.getSpeaker() != null, Lecture::getSpeaker, lecture.getSpeaker())
+                .set(lecture.getCategoryId() != null, Lecture::getCategoryId, lecture.getCategoryId())
+                .set(lecture.getLocationId() != null, Lecture::getLocationId, lecture.getLocationId())
+                .set(lecture.getLectureTime() != null, Lecture::getLectureTime, lecture.getLectureTime())
+                .set(lecture.getDurationMinutes() != null, Lecture::getDurationMinutes, lecture.getDurationMinutes())
+                .set(lecture.getCapacity() != null, Lecture::getCapacity, lecture.getCapacity());
+        update(update);
     }
 
     @Override
@@ -192,7 +204,49 @@ public class LectureServiceImpl extends ServiceImpl<LectureMapper, Lecture> impl
         if (publishStatus == null || (publishStatus != 0 && publishStatus != 1)) {
             throw new ApiException("无效的发布状态");
         }
+        // 发布门槛校验在 updatePublishStatus 中统一处理（待审核/已驳回均不可发布）
         updatePublishStatus(lectureId, publishStatus);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void auditLecture(Long id, boolean pass, String reason) {
+        Lecture lecture = getById(id);
+        if (lecture == null) {
+            throw new ApiException(ResultCode.LECTURE_NOT_EXIST);
+        }
+        // 只有待审核的讲座可以审核
+        if (lecture.getAuditStatus() == null || lecture.getAuditStatus() != Lecture.AUDIT_PENDING) {
+            throw new ApiException("只有待审核的讲座可以审核");
+        }
+        // 已结束/已取消的讲座无需审核
+        if (lecture.getStatus() == 3 || lecture.getStatus() == 4) {
+            throw new ApiException("讲座已结束或已取消，无需审核");
+        }
+
+        if (pass) {
+            // 通过：进入审核通过状态（此时仍为未发布/草稿，由教师自行发布）
+            baseMapper.updateAuditStatus(id, Lecture.AUDIT_APPROVED);
+            log.info("讲座[{}]审核通过，进入草稿状态等待教师发布", lecture.getTitle());
+        } else {
+            // 驳回：标记为已驳回（不删除讲座），教师可修改后重新提交审核
+            baseMapper.updateAuditStatus(id, Lecture.AUDIT_REJECTED);
+            log.info("讲座[{}]审核驳回{}，教师可修改后重新提交审核", lecture.getTitle(),
+                    StringUtils.hasText(reason) ? "，原因：" + reason : "");
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resubmitAudit(Long lectureId, Long actorId, boolean admin) {
+        Lecture lecture = requireOwnedLecture(lectureId, actorId, admin);
+        if (lecture.getStatus() == 3 || lecture.getStatus() == 4) {
+            throw new ApiException("讲座已结束或已取消，无法提交审核");
+        }
+        if (lecture.getAuditStatus() == null || lecture.getAuditStatus() != Lecture.AUDIT_REJECTED) {
+            throw new ApiException("只有已驳回的讲座可以重新提交审核");
+        }
+        baseMapper.updateAuditStatus(lectureId, Lecture.AUDIT_PENDING);
     }
 
     /** 校验讲座存在且属于当前操作者（管理员可跨归属），返回现有讲座 */
@@ -278,6 +332,15 @@ public class LectureServiceImpl extends ServiceImpl<LectureMapper, Lecture> impl
             if (currentStatus != 1) {
                 throw new ApiException("只有未开始的讲座才能开始");
             }
+
+            // 开始讲座前校验审核状态：仅历史数据(0/空)与审核通过(2)的讲座可开始
+            Integer auditStatus = lecture.getAuditStatus();
+            if (auditStatus != null && auditStatus != Lecture.AUDIT_NONE && auditStatus != Lecture.AUDIT_APPROVED) {
+                if (auditStatus == Lecture.AUDIT_PENDING) {
+                    throw new ApiException("讲座待审核，审核通过后才能开始");
+                }
+                throw new ApiException("讲座已被驳回，请重新提交审核通过后再开始");
+            }
             
             // 如果讲座状态变为进行中，确保发布状态为已发布
             if (lecture.getPublishStatus() != 1) {
@@ -315,6 +378,17 @@ public class LectureServiceImpl extends ServiceImpl<LectureMapper, Lecture> impl
         // 检查发布状态值是否有效
         if (publishStatus != 0 && publishStatus != 1) {
             throw new ApiException("无效的发布状态");
+        }
+
+        // 发布前校验审核状态：仅历史数据(0/空)与审核通过(2)的讲座可发布
+        if (publishStatus == 1) {
+            Integer auditStatus = lecture.getAuditStatus();
+            if (auditStatus != null && auditStatus != Lecture.AUDIT_NONE && auditStatus != Lecture.AUDIT_APPROVED) {
+                if (auditStatus == Lecture.AUDIT_PENDING) {
+                    throw new ApiException("讲座待审核，审核通过后才能发布");
+                }
+                throw new ApiException("讲座已被驳回，请重新提交审核通过后再发布");
+            }
         }
         
         // 如果是取消发布操作，检查讲座状态

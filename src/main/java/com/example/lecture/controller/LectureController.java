@@ -8,6 +8,7 @@ import com.example.lecture.entity.Lecture;
 import com.example.lecture.mapper.RegistrationMapper;
 import com.example.lecture.service.EvaluationService;
 import com.example.lecture.service.LectureService;
+import cn.dev33.satoken.annotation.SaCheckRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -124,6 +125,23 @@ public class LectureController {
     @PutMapping("/publish-status/{id}")
     public Result<Void> updatePublishStatus(@PathVariable Long id, @RequestParam Integer publishStatus) {
         lectureService.updatePublishStatus(id, publishStatus);
+        return Result.success();
+    }
+
+    @Operation(summary = "管理员审核讲座(通过/驳回)")
+    @SaCheckRole("admin")
+    @PutMapping("/audit/{id}")
+    public Result<Void> audit(@PathVariable Long id, @RequestParam Boolean pass,
+                              @RequestParam(required = false) String reason) {
+        lectureService.auditLecture(id, Boolean.TRUE.equals(pass), reason);
+        return Result.success();
+    }
+
+    @Operation(summary = "教师重新提交审核(驳回后回到待审核)")
+    @PutMapping("/audit/resubmit/{id}")
+    public Result<Void> resubmitAudit(@PathVariable Long id) {
+        lectureService.resubmitAudit(id, cn.dev33.satoken.stp.StpUtil.getLoginIdAsLong(),
+                cn.dev33.satoken.stp.StpUtil.hasRole("admin"));
         return Result.success();
     }
     

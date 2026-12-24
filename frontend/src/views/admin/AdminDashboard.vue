@@ -84,9 +84,8 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { getLecturePage, updateLecturePublishStatus, cancelLecture } from "../../api/lecture";
-import { fetchStudentUsers } from "../../api/studentUser";
-import { fetchTeacherUsers } from "../../api/teacherUser";
+import { getLecturePage, auditLecture } from "../../api/lecture";
+import { fetchUserPage } from "../../api/userAdmin";
 
 const loading = ref(false);
 const lectures = ref([]);
@@ -96,13 +95,13 @@ const totalLectures = ref(0);
 
 const totalUsers = computed(() => studentTotal.value + teacherTotal.value);
 const pendingCount = computed(
-  () => lectures.value.filter((l) => l.publishStatus === 0 && l.status !== 3 && l.status !== 4).length,
+  () => lectures.value.filter((l) => l.auditStatus === 1 && l.status !== 3 && l.status !== 4).length,
 );
 const publishedCount = computed(() => lectures.value.filter((l) => l.publishStatus === 1).length);
 
 const pendingLectures = computed(() =>
   lectures.value
-    .filter((l) => l.publishStatus === 0 && l.status !== 3 && l.status !== 4)
+    .filter((l) => l.auditStatus === 1 && l.status !== 3 && l.status !== 4)
     .slice(0, 8),
 );
 
@@ -114,9 +113,9 @@ async function loadData() {
       lectures.value = res.data.records || [];
       totalLectures.value = res.data.total || 0;
     }
-    const stu = await fetchStudentUsers({ current: 1, size: 1 });
+    const stu = await fetchUserPage("student", { page: 1, size: 1 });
     if (stu.code === 200) studentTotal.value = stu.data.total || 0;
-    const tea = await fetchTeacherUsers({ current: 1, size: 1 });
+    const tea = await fetchUserPage("teacher", { page: 1, size: 1 });
     if (tea.code === 200) teacherTotal.value = tea.data.total || 0;
   } catch (error) {
     console.error("加载数据失败:", error);
@@ -126,10 +125,10 @@ async function loadData() {
   }
 }
 
-// 通过 = 发布
+// 通过 = 审核通过（变为草稿，由教师自行发布）
 async function approve(lecture) {
   try {
-    const res = await updateLecturePublishStatus(lecture.id, 1);
+    const res = await auditLecture(lecture.id, true);
     if (res.code === 200) {
       ElMessage.success(`已通过《${lecture.title}》`);
       loadData();
@@ -139,17 +138,21 @@ async function approve(lecture) {
   }
 }
 
-// 驳回 = 删除
+// 驳回 = 标记已驳回（教师可修改后重新提交审核）
 async function reject(lecture) {
   try {
-    await ElMessageBox.confirm(`确定驳回并删除《${lecture.title}》吗？`, "驳回确认", {
-      type: "warning",
-    });
+    await ElMessageBox.confirm(
+      `确定驳回《${lecture.title}》吗？讲座将标记为「已驳回」，教师可修改后重新提交审核。`,
+      "驳回确认",
+      {
+        type: "warning",
+      }
+    );
   } catch {
     return;
   }
   try {
-    const res = await cancelLecture(lecture.id, "管理员驳回");
+    const res = await auditLecture(lecture.id, false, "管理员驳回");
     if (res.code === 200) {
       ElMessage.success("已驳回");
       loadData();

@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS `lecture` (
     `promotion_content` VARCHAR(255) DEFAULT NULL COMMENT '讲座宣传内容(图片)',
     `status` TINYINT NOT NULL DEFAULT 1 COMMENT '状态(1:未开始 2:进行中 3:已结束 4:已取消)',
     `publish_status` TINYINT NOT NULL DEFAULT 0 COMMENT '发布状态(0:未发布 1:已发布)',
+    `audit_status` TINYINT NOT NULL DEFAULT 0 COMMENT '审核状态(0:无需审核(历史数据,视为已通过) 1:待审核 2:审核通过 3:已驳回)',
     `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '是否删除(0:未删除 1:已删除)',
     `created_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',

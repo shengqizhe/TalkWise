@@ -34,6 +34,12 @@ public interface LectureMapper extends BaseMapper<Lecture> {
     int updatePublishStatus(@Param("lectureId") Long lectureId, @Param("publishStatus") Integer publishStatus);
 
     /**
+     * 更新讲座审核状态
+     */
+    @Update("UPDATE lecture SET audit_status = #{auditStatus} WHERE id = #{lectureId}")
+    int updateAuditStatus(@Param("lectureId") Long lectureId, @Param("auditStatus") Integer auditStatus);
+
+    /**
      * 根据关键词模糊查询讲座：标题、摘要、内容、关键词，以及所属分类名称。
      *
      * <p>分类名参与匹配是必要的：用户常按"软件工程""人工智能"这类学科方向找讲座，

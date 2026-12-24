@@ -135,16 +135,18 @@ const routes = [
         meta: { roles: ["admin"] },
       },
       {
-        path: "student-user",
-        name: "StudentUser",
-        component: () => import("../views/admin/StudentUser.vue"),
+        path: "user",
+        name: "UserAdmin",
+        component: () => import("../views/admin/UserAdmin.vue"),
         meta: { roles: ["admin"] },
       },
       {
+        path: "student-user",
+        redirect: { path: "/admin/user" },
+      },
+      {
         path: "teacher-user",
-        name: "TeacherUser",
-        component: () => import("../views/admin/TeacherUser.vue"),
-        meta: { roles: ["admin"] },
+        redirect: { path: "/admin/user", query: { role: "teacher" } },
       },
       {
         path: "location",
@@ -174,12 +176,6 @@ const routes = [
         path: "notice",
         name: "AdminNotice",
         component: () => import("../views/admin/AdminNotice.vue"),
-        meta: { roles: ["admin"] },
-      },
-      {
-        path: "permission",
-        name: "RoleManagement",
-        component: () => import("../views/role/RoleManagement.vue"),
         meta: { roles: ["admin"] },
       },
     ],

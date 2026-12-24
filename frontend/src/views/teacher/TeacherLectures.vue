@@ -29,6 +29,8 @@
               <td>
                 <span v-if="row.status === 3 || row.status === 4" class="tag-off">已结束</span>
                 <span v-else-if="row.status === 2" class="tag-run">进行中</span>
+                <span v-else-if="row.auditStatus === 1" class="tag-audit">待审核</span>
+                <span v-else-if="row.auditStatus === 3" class="tag-reject">已驳回</span>
                 <span v-else-if="row.publishStatus === 1" class="tag-publish">已发布</span>
                 <span v-else class="tag-draft">草稿</span>
               </td>
@@ -36,8 +38,17 @@
                 <div class="row-actions">
                   <button class="btn-edit" @click="editLecture(row)">编辑</button>
                   <button class="btn-edit" @click="viewRegistrations(row)">名单</button>
+                  <!-- 已驳回：重新提交审核 -->
                   <button
-                    v-if="row.publishStatus === 0 && new Date(row.lectureTime) > new Date() && row.status !== 3 && row.status !== 4"
+                    v-if="row.auditStatus === 3 && row.status === 1"
+                    class="btn-audit"
+                    @click="resubmitAudit(row)"
+                  >
+                    审核申请
+                  </button>
+                  <!-- 草稿(审核通过未发布)：可发布 -->
+                  <button
+                    v-if="canPublish(row)"
                     class="btn-on"
                     @click="togglePublishStatus(row, 1)"
                   >
@@ -147,21 +158,16 @@
             placeholder="请输入最大人数" 
           />
         </el-form-item>
-        <el-form-item label="发布状态" v-if="dialogType === 'edit'">
-          <el-tooltip
-            :content="lectureForm.status === 3 ? '已结束的讲座必须保持已发布状态' : ''"
-            :disabled="lectureForm.status !== 3"
-            placement="top"
-          >
-            <el-switch
-              v-model="lectureForm.publishStatus"
-              :active-value="1"
-              :inactive-value="0"
-              active-text="已发布"
-              inactive-text="未发布"
-              :disabled="lectureForm.status === 3"
-            />
-          </el-tooltip>
+        <el-form-item v-if="dialogType === 'edit' && lectureForm.auditStatus === 1" label="审核状态">
+          <el-tag type="warning" size="small">待审核中，审核通过后才能发布</el-tag>
+        </el-form-item>
+        <el-form-item v-else-if="dialogType === 'edit' && lectureForm.auditStatus === 3" label="审核状态">
+          <el-tag type="danger" size="small">已驳回，可在列表中点击「审核申请」重新提交</el-tag>
+        </el-form-item>
+        <el-form-item v-else-if="dialogType === 'edit'" label="发布状态">
+          <el-text size="small" type="info">
+            发布/下架请通过列表中的「发布」「下架」按钮操作
+          </el-text>
         </el-form-item>
         
         <!-- 宣讲图片部分 -->
@@ -261,7 +267,8 @@ import {
   publishLecture,
   updateLecture,
   updateLecturePublishStatus,
-  updateLectureStatus
+  updateLectureStatus,
+  resubmitLectureAudit
 } from '../../api/lecture';
 import { uploadLectureImage } from '../../api/file';
 import {getAllCategories} from '../../api/category';
@@ -453,6 +460,45 @@ function getStatusText(status) {
     4: '已取消'
   };
   return statusMap[status] || '未知';
+}
+
+// ============ 审核流辅助判断 ============
+// 待审核：审核状态为1且未结束/取消
+function isPendingAudit(row) {
+  return row.auditStatus === 1 && row.status !== 3 && row.status !== 4;
+}
+// 可发布：审核通过(审核状态2；0/空为历史数据视为已通过)且未发布、未开始
+function canPublish(row) {
+  return (
+    row.status === 1 &&
+    row.publishStatus === 0 &&
+    (row.auditStatus === 2 || row.auditStatus === 0 || row.auditStatus == null) &&
+    new Date(row.lectureTime) > new Date()
+  );
+}
+
+// 撤回后的重新提交审核入口：已驳回 -> 待审核
+async function resubmitAudit(lecture) {
+  try {
+    await ElMessageBox.confirm(
+      `确定将讲座"${lecture.title}"重新提交审核吗？提交后将进入管理员待审核列表。`,
+      '审核申请',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'info',
+      }
+    );
+  } catch {
+    return;
+  }
+  try {
+    await resubmitLectureAudit(lecture.id);
+    ElMessage.success('已重新提交审核，请等待管理员审核');
+    loadLectures();
+  } catch (error) {
+    console.error('重新提交审核失败:', error);
+  }
 }
 
 // 切换发布状态
@@ -1181,6 +1227,16 @@ tbody tr:last-child td {
   font-weight: 500;
 }
 
+.tag-audit {
+  color: #e6832d;
+  font-weight: 600;
+}
+
+.tag-reject {
+  color: #e5484d;
+  font-weight: 600;
+}
+
 .tag-run {
   color: #000;
   font-weight: 600;
@@ -1244,6 +1300,23 @@ tbody tr:last-child td {
 
 .btn-off:hover {
   background: #fff5f5;
+}
+
+.btn-audit {
+  padding: 6px 14px;
+  border: 1px solid #000;
+  color: #000;
+  background: #fff;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s;
+}
+
+.btn-audit:hover {
+  background: #000;
+  color: #fff;
 }
 
 .empty-tip {

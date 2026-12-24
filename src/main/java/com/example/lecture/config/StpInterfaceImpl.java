@@ -1,9 +1,7 @@
 package com.example.lecture.config;
 
 import cn.dev33.satoken.stp.StpInterface;
-import com.example.lecture.entity.Permission;
 import com.example.lecture.entity.Role;
-import com.example.lecture.service.PermissionService;
 import com.example.lecture.service.RoleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -11,31 +9,21 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Sa-Token 角色与权限数据源。
+ * Sa-Token 角色数据源。
  *
- * <p>缺少本实现时，{@code @SaCheckRole} / {@code @SaCheckPermission} 拿不到任何角色，
- * 会对所有登录用户一律返回「没有相关权限」。这里从 user_role -> role / role_permission -> permission
- * 读取真实数据。
+ * <p>缺少本实现时，{@code @SaCheckRole} 拿不到任何角色，
+ * 会对所有登录用户一律返回「没有相关权限」。这里从 user_role -> role 读取真实数据。</p>
  */
 @Component
 @RequiredArgsConstructor
 public class StpInterfaceImpl implements StpInterface {
 
     private final RoleService roleService;
-    private final PermissionService permissionService;
 
-    /** 当前账号的权限码集合 */
+    /** 当前账号的权限码集合：应用仅使用角色鉴权(@SaCheckRole)，权限码恒为空 */
     @Override
     public List<String> getPermissionList(Object loginId, String loginType) {
-        Long userId = toUserId(loginId);
-        if (userId == null) {
-            return List.of();
-        }
-        return permissionService.getPermissionsByUserId(userId).stream()
-                .map(Permission::getPermissionCode)
-                .filter(code -> code != null && !code.isBlank())
-                .distinct()
-                .toList();
+        return List.of();
     }
 
     /** 当前账号的角色名集合（Sa-Token 的 @SaCheckRole 依据此列表判断） */
