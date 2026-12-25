@@ -30,6 +30,13 @@ public enum ResultCode {
     DUPLICATE_LOCATION_NAME(1202, "地点名称重复"),
     LOCATION_IN_USE(1203, "地点正在被使用，无法删除"),
     
+    // 分类相关错误码
+    CATEGORY_NOT_EXIST(1301, "分类不存在"),
+    DUPLICATE_CATEGORY_NAME(1302, "分类名称重复"),
+    CATEGORY_PARENT_NOT_EXIST(1303, "上级分类不存在"),
+    CATEGORY_HAS_CHILDREN(1304, "分类下存在子分类，无法删除"),
+    CATEGORY_IN_USE(1305, "分类正在被讲座使用，无法删除"),
+    
     // 讲座相关错误码
     LECTURE_NOT_EXIST(2001, "讲座不存在"),
     LECTURE_ALREADY_FULL(2002, "讲座已满"),

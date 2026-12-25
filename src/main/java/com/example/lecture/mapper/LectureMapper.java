@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Update;
 import org.apache.ibatis.annotations.Select;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 讲座Mapper接口
@@ -65,6 +66,13 @@ public interface LectureMapper extends BaseMapper<Lecture> {
      */
     @Select("SELECT * FROM lecture WHERE deleted=0 AND publish_status=1")
     List<Lecture> selectAllPublished();
+
+    /**
+     * 按分类统计未删除讲座的数量（仅统计直接挂载在该分类下的讲座）
+     * 每行返回 categoryId、lectureCount 两个键
+     */
+    @Select("SELECT category_id AS categoryId, COUNT(*) AS lectureCount FROM lecture WHERE deleted = 0 GROUP BY category_id")
+    List<Map<String, Object>> countLecturesByCategory();
 
     /**
      * 根据讲师名字模糊查询讲座
