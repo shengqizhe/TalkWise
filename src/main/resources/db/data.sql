@@ -125,9 +125,9 @@ VALUES
 
 -- 8. 讲座类别（自依赖）
 INSERT INTO `lecture_category` (`id`, `parent_id`, `category_name`, `level`, `heat_score`)
-VALUES (1, NULL, '计算机科学', 1),
-       (2, NULL, '数据科学', 1),
-       (3, NULL, '软件工程', 1),
+VALUES (1, NULL, '计算机科学', 1, 9.3),
+       (2, NULL, '数据科学', 1, 9.0),
+       (3, NULL, '软件工程', 1, 8.6),
        (4, 1, '人工智能', 2, 9.5),
        (5, 1, '机器学习', 2, 9.2),
        (6, 1, '深度学习', 2, 8.8),
