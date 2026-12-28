@@ -133,7 +133,12 @@ const handleSubmit = async () => {
 
     // 根据用户角色跳转到对应的仪表板
     const userRoles = userStore.userInfo?.roles || [];
-    if (userRoles.includes("admin")) {
+    const redirect = router.currentRoute.value.query.redirect;
+    const redirectPath = typeof redirect === "string" ? redirect : null;
+    const redirectKeyword = router.currentRoute.value.query.keyword;
+    if (redirectPath && redirectPath.startsWith("/student/lectures")) {
+      router.push({ path: redirectPath, query: redirectKeyword ? { keyword: redirectKeyword } : {} });
+    } else if (userRoles.includes("admin")) {
       router.push("/admin/dashboard");
     } else if (userRoles.includes("teacher")) {
       router.push("/teacher/dashboard");

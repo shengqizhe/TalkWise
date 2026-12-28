@@ -1,5 +1,6 @@
 package com.example.lecture.controller;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import com.example.lecture.common.api.Result;
 import com.example.lecture.entity.Location;
 import com.example.lecture.service.LocationService;
@@ -49,6 +50,7 @@ public class LocationController {
      * 创建地点
      */
     @PostMapping("/create")
+    @SaCheckRole("admin")
     public Result<Void> createLocation(@RequestBody Location location) {
         locationService.createLocation(location);
         return Result.success();
@@ -58,6 +60,7 @@ public class LocationController {
      * 更新地点
      */
     @PutMapping("/update")
+    @SaCheckRole("admin")
     public Result<Void> updateLocation(@RequestBody Location location) {
         locationService.updateLocation(location);
         return Result.success();
@@ -67,6 +70,7 @@ public class LocationController {
      * 删除地点
      */
     @DeleteMapping("/delete/{id}")
+    @SaCheckRole("admin")
     public Result<Void> deleteLocation(@PathVariable Long id) {
         locationService.deleteLocation(id);
         return Result.success();

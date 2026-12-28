@@ -4,6 +4,10 @@
       <div class="page-title">
         <h1>可预约讲座</h1>
         <p>按时间、主题与形式快速选择感兴趣的讲座</p>
+        <div class="lecture-search">
+          <input v-model="keyword" placeholder="搜索讲座标题或主讲人" @keyup.enter="loadLectures" />
+          <button type="button" @click="loadLectures">搜索</button>
+        </div>
       </div>
 
       <div class="page-layout">
@@ -79,6 +83,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { useUserStore } from "../../stores/user";
+import { useRoute } from "vue-router";
 import { getStudentLecturePage } from "../../api/lecture";
 import {
   checkRegistration,
@@ -87,11 +92,13 @@ import {
 } from "../../api/registration";
 
 const userStore = useUserStore();
+const route = useRoute();
 
 const loading = ref(false);
 const lectures = ref([]);
 const activeTheme = ref("");
 const activeForm = ref("");
+const keyword = ref(String(route.query.keyword || ""));
 
 // 主题与形式标签（与设计稿一致）
 const THEME_TAGS = ["科技前沿", "设计美学", "商业创新"];
@@ -122,7 +129,7 @@ async function loadLectures() {
   if (!userStore.userInfo) return;
   loading.value = true;
   try {
-    const response = await getStudentLecturePage({ current: 1, size: 1000, keyword: "" });
+    const response = await getStudentLecturePage({ current: 1, size: 1000, keyword: keyword.value.trim() });
     if (response.code === 200) {
       lectures.value = response.data.records || [];
       lastDataTimestamp.value = Date.now();
@@ -281,6 +288,30 @@ onUnmounted(() => {
 .page-title p {
   color: #666;
   font-size: 16px;
+}
+
+.lecture-search {
+  display: flex;
+  max-width: 520px;
+  margin-top: 18px;
+}
+
+.lecture-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid #ddd;
+  border-radius: 8px 0 0 8px;
+  font: inherit;
+}
+
+.lecture-search button {
+  padding: 0 20px;
+  border: 0;
+  border-radius: 0 8px 8px 0;
+  background: #111;
+  color: #fff;
+  cursor: pointer;
 }
 
 /* 布局：侧边栏 + 列表 */

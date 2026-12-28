@@ -29,9 +29,9 @@
               type="text"
               class="search-input"
               placeholder="搜索讲座、讲师或关键词"
-              @keyup.enter="goLogin"
+                @keyup.enter="goBrowse"
             />
-            <button class="search-btn" @click="goLogin">浏览讲座</button>
+            <button class="search-btn" @click="goBrowse">浏览讲座</button>
           </div>
         </div>
         <div class="illustration-container">
@@ -75,8 +75,9 @@ import illustration from "../img/讲座列表.png";
 const router = useRouter();
 const keyword = ref("");
 
-function goLogin() {
-  router.push("/login");
+function goBrowse() {
+  const query = keyword.value.trim();
+  router.push({ path: "/login", query: query ? { redirect: "/student/lectures", keyword: query } : { redirect: "/student/lectures" } });
 }
 </script>
 

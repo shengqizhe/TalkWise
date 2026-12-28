@@ -136,7 +136,7 @@ public class EmailServiceImpl implements EmailService {
             context.setVariable("location", location != null ? location : "待定");
             context.setVariable("reminderMinutes", reminderMinutes);
             
-            String content = templateEngine.process("upcoming-lecture", context);
+            String content = templateEngine.process("email/upcoming-lecture", context);
             String subject = String.format("🔔 讲座即将开始提醒 - %s (%d分钟后开始)", 
                     lectureTitle, reminderMinutes);
             
@@ -301,7 +301,7 @@ public class EmailServiceImpl implements EmailService {
             context.setVariable("location", location != null ? location : "待定");
             context.setVariable("reminderMinutes", reminderMinutes);
             
-            String content = templateEngine.process("teacher-lecture-reminder", context);
+            String content = templateEngine.process("email/teacher-lecture-reminder", context);
             String subject = String.format("🎯 讲座提醒通知 - %s (%d分钟后开始)", 
                     lectureTitle, reminderMinutes);
             

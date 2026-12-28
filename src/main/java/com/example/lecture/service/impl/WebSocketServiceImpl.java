@@ -361,4 +361,21 @@ public class WebSocketServiceImpl implements WebSocketService {
                 message
         );
     }
+
+    @Override
+    public void sendLectureCancelledNotification(Long userId, Long lectureId, String lectureTitle, String reason) {
+        WebSocketMessage message = new WebSocketMessage();
+        message.setType("LECTURE_CANCELLED");
+        message.setReceiverId(userId);
+        message.setContent("您报名的讲座已取消：" + lectureTitle);
+        message.setTimestamp(Instant.now().toEpochMilli());
+        message.setStatus(0);
+        Map<String, Object> data = new HashMap<>();
+        data.put("lectureId", lectureId);
+        data.put("lectureTitle", lectureTitle);
+        data.put("reason", reason);
+        data.put("notificationType", "lecture_cancelled");
+        message.setData(data);
+        messagingTemplate.convertAndSendToUser(userId.toString(), "/queue/lecture-cancelled", message);
+    }
 }

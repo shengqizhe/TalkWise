@@ -97,4 +97,7 @@ public interface WebSocketService {
      * @param studentName 学生姓名
      */
     void sendStudentCancelNotificationToTeacher(Long teacherId, Long lectureId, String lectureTitle, String studentName);
+
+    /** 发送讲座取消通知给有效报名用户 */
+    void sendLectureCancelledNotification(Long userId, Long lectureId, String lectureTitle, String reason);
 }

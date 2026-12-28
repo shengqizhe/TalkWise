@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>讲座取消通知</title></head>
+<body style="font-family:Arial,'Microsoft YaHei',sans-serif;color:#333;line-height:1.7;">
+  <h2>讲座取消通知</h2>
+  <p th:text="${userName} + '，您好：'">您好：</p>
+  <p>您报名的讲座 <strong th:text="${lectureTitle}">讲座</strong> 已被取消。</p>
+  <p>取消原因：<span th:text="${reason ?: '未提供'}">未提供</span></p>
+  <p>请登录系统查看其他讲座安排。</p>
+</body>
+</html>

@@ -64,7 +64,7 @@ const keyword = ref("");
 
 // 浏览讲座：进入讲座列表页（关键词检索后续接入）
 function goBrowse() {
-  router.push("/student/lectures");
+  router.push({ path: "/student/lectures", query: keyword.value.trim() ? { keyword: keyword.value.trim() } : {} });
 }
 </script>
 
