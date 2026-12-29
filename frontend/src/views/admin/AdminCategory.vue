@@ -16,21 +16,15 @@
           <tr>
             <th>分类编号</th>
             <th>分类名称</th>
-            <th title="含下级分类下的讲座">讲座数量</th>
-            <th>排序权重</th>
+            <th>讲座数量</th>
             <th>操作</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="cat in rows" :key="cat.id">
             <td>{{ cat.id }}</td>
-            <td>
-              <span class="cat-name" :style="{ paddingLeft: cat.depth * 24 + 'px' }">
-                <span v-if="cat.depth > 0" class="cat-branch">└</span>{{ cat.categoryName }}
-              </span>
-            </td>
+            <td>{{ cat.categoryName }}</td>
             <td>{{ cat.lectureCount }}</td>
-            <td>-</td>
             <td>
               <div class="row-actions">
                 <button class="adm-btn" @click="openEditDialog(cat)">编辑</button>
@@ -102,49 +96,17 @@ const categories = ref([]);
 // 各分类直接挂载的讲座数量：{ 分类ID: 数量 }
 const lectureCounts = ref({});
 
-// 表格行：分类树按层级平铺（depth 用于缩进），讲座数量汇总下级分类
-const rows = computed(() => {
-  const roots = buildTree(categories.value);
-  roots.forEach((root) => sumLectureCount(root));
-  return flattenTree(roots, 0, []);
-});
+// 分类列表按编号排列（平铺展示，不按层级缩进）
+const sortedCategories = computed(() => [...categories.value].sort((a, b) => a.id - b.id));
 
-// 由分类列表构建分类树；上级已不存在的分类按一级分类展示
-function buildTree(list) {
-  const nodes = list.map((item) => ({ ...item, children: [] }));
-  const nodeMap = new Map(nodes.map((node) => [node.id, node]));
-  const roots = [];
-  nodes.forEach((node) => {
-    const parent = node.parentId != null ? nodeMap.get(node.parentId) : null;
-    if (parent && parent !== node) {
-      parent.children.push(node);
-    } else {
-      roots.push(node);
-    }
-  });
-  // 同级分类按编号（即创建顺序）排列
-  const byId = (a, b) => a.id - b.id;
-  roots.sort(byId);
-  nodes.forEach((node) => node.children.sort(byId));
-  return roots;
-}
-
-function sumLectureCount(node) {
-  let total = lectureCounts.value[node.id] || 0;
-  node.children.forEach((child) => {
-    total += sumLectureCount(child);
-  });
-  node.lectureCount = total;
-  return total;
-}
-
-function flattenTree(nodes, depth, result) {
-  nodes.forEach((node) => {
-    result.push({ ...node, depth, hasChildren: node.children.length > 0 });
-    flattenTree(node.children, depth + 1, result);
-  });
-  return result;
-}
+// 表格行：讲座数量为直接挂载在该分类下的讲座数
+const rows = computed(() =>
+  sortedCategories.value.map((cat) => ({
+    ...cat,
+    lectureCount: lectureCounts.value[cat.id] || 0,
+    hasChildren: categories.value.some((item) => item.parentId === cat.id),
+  })),
+);
 
 // ============ 删除 ============
 // 存在下级分类或仍有讲座时不可删除（后端同样会校验）
@@ -160,6 +122,8 @@ async function handleDelete(cat) {
   try {
     await ElMessageBox.confirm(`确定要删除分类【${cat.categoryName}】吗？`, "提示", {
       type: "warning",
+      confirmButtonText: "确定",
+      cancelButtonText: "取消",
     });
   } catch {
     return; // 用户取消
@@ -191,29 +155,26 @@ const rules = {
 };
 
 // 可选的上级分类：编辑时排除自己及其下级（避免成环）；三级分类下不能再添加子分类
-const parentOptions = computed(() => {
-  const excluded =
-    editingId.value == null ? [] : [editingId.value, ...descendantIdsOf(editingId.value)];
-  return rows.value
-    .filter((cat) => !excluded.includes(cat.id))
-    .map((cat) => ({
-      id: cat.id,
-      level: cat.level,
-      label: `${"　".repeat(cat.depth)}${cat.categoryName}`,
-    }));
-});
+const parentOptions = computed(() =>
+  sortedCategories.value
+    .filter((cat) => !excludedParentIds.value.includes(cat.id))
+    .map((cat) => ({ id: cat.id, level: cat.level, label: cat.categoryName })),
+);
 
-// 平铺列表中，某分类的下级分类即其后连续的、缩进更深的行
-function descendantIdsOf(id) {
-  const list = rows.value;
-  const start = list.findIndex((cat) => cat.id === id);
-  const ids = [];
-  if (start === -1) return ids;
-  for (let i = start + 1; i < list.length && list[i].depth > list[start].depth; i++) {
-    ids.push(list[i].id);
+// 编辑时不可作为上级的分类：自己及其全部下级
+const excludedParentIds = computed(() => {
+  if (editingId.value == null) return [];
+  const excluded = [editingId.value];
+  // 从自己出发逐层向下收集下级分类
+  for (let i = 0; i < excluded.length; i++) {
+    sortedCategories.value.forEach((cat) => {
+      if (cat.parentId === excluded[i] && !excluded.includes(cat.id)) {
+        excluded.push(cat.id);
+      }
+    });
   }
-  return ids;
-}
+  return excluded;
+});
 
 // 根据所选上级分类实时提示新分类将处于的级别
 const levelPreview = computed(() => {
@@ -290,18 +251,6 @@ onMounted(loadData);
 <style scoped>
 .adm-category {
   font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
-}
-
-/* 分类名称：按下级层级逐级缩进 */
-.cat-name {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.cat-branch {
-  color: #bbb;
-  margin-right: 6px;
 }
 
 .row-actions {
