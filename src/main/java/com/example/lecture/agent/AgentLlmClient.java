@@ -15,6 +15,8 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * LLM 客户端封装：对话循环（带工具）与单步文本生成（功能点工具用）。
@@ -39,6 +41,8 @@ public class AgentLlmClient {
     public void init() {
         String baseUrl = normalizeBaseUrl(properties.getBaseUrl());
         Duration timeout = Duration.ofSeconds(Math.max(1, properties.getTimeoutSeconds()));
+        // OpenCode Go 网关要求携带稳定的会话标识（x-opencode-session），否则返回 MissingSessionID
+        String sessionId = "talkwise-" + UUID.randomUUID();
         this.model = OpenAiChatModel.builder()
                 .baseUrl(baseUrl)
                 .apiKey(properties.getApiKey())
@@ -46,6 +50,9 @@ public class AgentLlmClient {
                 .temperature(0.3)
                 .timeout(timeout)
                 .maxRetries(Math.max(0, properties.getMaxRetries()))
+                .customHeaders(Map.of(
+                        "x-opencode-session", sessionId,
+                        "User-Agent", "TalkWise/1.0"))
                 .build();
         log.info("Agent 模型就绪: {} @ {}（超时 {}s，重试 {} 次）",
                 properties.getModel(), baseUrl, timeout.toSeconds(), properties.getMaxRetries());
